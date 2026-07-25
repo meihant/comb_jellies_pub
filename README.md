@@ -91,7 +91,7 @@ parts.
 Prepare benchmark inputs once:
 
 ```bash
-BENCHMARKS=gsm8k,humaneval,ifeval,mmlu_pro bash setup_bench.sh
+BENCHMARKS=gsm8k,humaneval,ifeval bash setup_bench.sh
 ```
 
 Run the main experiment:
@@ -101,7 +101,7 @@ export IMG_VLLM=/path/to/vllm-openai.sif
 export SLM_MODEL=Qwen/Qwen3-0.6B
 export LLM_MODEL=Qwen/Qwen3-8B
 export ROUTER_CKPT=model/qwen3-0.6b-to-8b-step150-v1/grpo_switch_len_policy_150.pt
-export TASKS=gsm8k,humaneval,ifeval,mmlu_pro
+export TASKS=gsm8k,humaneval,ifeval
 sbatch run_main_evaluation.slurm
 ```
 

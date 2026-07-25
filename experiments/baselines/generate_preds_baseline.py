@@ -153,20 +153,6 @@ def clean_humaneval_completion(text: str) -> str:
 
     return text
 
-def build_mmlu_pro_instruction(query: str) -> str:
-    """Execute build mmlu pro instruction.
-    
-    Args:
-        query: Input value consumed by this function.
-    
-    Returns:
-        The value produced by this function, or ``None`` for side-effect-only operations.
-    """
-    return f"""Answer the following multiple-choice question.
-{query}
-Return only the option letter, such as A, B, C, or D. Do not include explanation."""
-
-
 def run_gen_batch(
     model,
     tokenizer,
@@ -214,8 +200,6 @@ def run_gen_batch(
             query = item[query_key]
             if task_type == "humaneval":#ensure only output code for humaneval task
                 query = build_humaneval_instruction(query)
-            if task_type == "mmlu_pro":#ensure only output code for mmlu_pro task
-                query = build_mmlu_pro_instruction(query)
             prompt = build_prompt_for_generate(
                 enable_thinking,
                 tokenizer,
@@ -287,7 +271,7 @@ def main():
         "--task",
         type=str,
         default="gsm8k",
-        choices=["gsm8k", "humaneval", "ifeval", "alpacaeval", "mmlu_pro", "all"],
+        choices=["gsm8k", "humaneval", "ifeval", "all"],
     )
     parser.add_argument("--batch_size", type=int, default=16)
     parser.add_argument("--max_input_length", type=int, default=1024)
@@ -338,32 +322,6 @@ def main():
             max_input_length=args.max_input_length,
             max_new_tokens=512,
             enable_thinking=args.enable_thinking,
-        )
-
-    if args.task in ["alpacaeval", "all"]:
-        run_gen_batch(
-            model, tokenizer, input_device,
-            bench_root / "alpacaeval/model_outputs.json",
-            bench_root / "alpacaeval"/f"model_outputs_{model_name}.json",
-            "instruction", "output",
-            is_json=True,
-            batch_size=args.batch_size,
-            max_input_length=args.max_input_length,
-            max_new_tokens=512,
-            enable_thinking=args.enable_thinking,
-        )
-    if args.task in ["mmlu_pro", "all"]:
-        run_gen_batch(
-            model, tokenizer, input_device,
-            bench_root / "mmlu_pro/prompts.jsonl",
-            bench_root / "mmlu_pro"/f"preds_{model_name}.jsonl",
-            "query", "response",
-            is_json=False,
-            batch_size=args.batch_size,
-            max_input_length=args.max_input_length,
-            max_new_tokens=16,
-            enable_thinking=args.enable_thinking,
-            task_type="mmlu_pro",
         )
 
 if __name__ == "__main__":

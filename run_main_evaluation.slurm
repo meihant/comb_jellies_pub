@@ -22,9 +22,9 @@ export PYTORCH_CUDA_ALLOC_CONF="${PYTORCH_CUDA_ALLOC_CONF:-expandable_segments:T
 # RUN_EVAL=1      -> run run_scores.sh only; no vLLM server needed
 #
 # TASKS choices:
-#   gsm8k, humaneval, ifeval, alpacaeval, mmlu_pro, all
+#   gsm8k, humaneval, ifeval, all
 # Also supports comma-separated list:
-#   TASKS=gsm8k,mmlu_pro
+#   TASKS=gsm8k
 # ============================================================
 
 export RUN_DOWNLOAD="${RUN_DOWNLOAD:-0}"
@@ -32,7 +32,7 @@ export RUN_SANITY="${RUN_SANITY:-0}"
 export RUN_GENERATE="${RUN_GENERATE:-1}"
 export RUN_EVAL="${RUN_EVAL:-1}"
 
-export TASKS="${TASKS:-gsm8k,humaneval,ifeval,mmlu_pro}"
+export TASKS="${TASKS:-gsm8k,humaneval,ifeval}"
 TASKS_CLEAN="${TASKS// /}"
 TASKS_CLEAN="${TASKS_CLEAN//-/_}"
 
@@ -42,10 +42,10 @@ for _t in "${_TASK_CHECK_ARRAY[@]}"; do
   _t="${_t// /}"
   [[ -z "$_t" ]] && continue
   case "$_t" in
-    gsm8k|humaneval|ifeval|alpacaeval|mmlu_pro|all) ;;
+    gsm8k|humaneval|ifeval|all) ;;
     *)
       echo "ERROR: Unknown TASKS item: $_t"
-      echo "Allowed: gsm8k, humaneval, ifeval, alpacaeval, mmlu_pro, all"
+      echo "Allowed: gsm8k, humaneval, ifeval, all"
       exit 1
       ;;
   esac
@@ -66,29 +66,22 @@ export GEN_MAX_INPUT_LENGTH="${GEN_MAX_INPUT_LENGTH:--1}"
 export MAX_PIECE_TOKENS="${MAX_PIECE_TOKENS:-5}"
 export FORCE_PIECE_LEN="${FORCE_PIECE_LEN:--1}"
 
-#using different max_new_tokens for mmlu and others, others use GEN_MAX_NEW_TOKENS, mmlu use MMLU_PRO_MAX_NEW_TOKENS
 export GEN_MAX_NEW_TOKENS="${GEN_MAX_NEW_TOKENS:-512}"
-# Use a smaller generation budget for MMLU-Pro.
 # direct_likelihood ignores this because it scores one label token.
 # direct_generate usually only needs 8--32.
 # think_generate may need 128--256.
-export MMLU_PRO_MAX_NEW_TOKENS="${MMLU_PRO_MAX_NEW_TOKENS:-16}"
 
 export VLLM_MAX_MODEL_LEN="${VLLM_MAX_MODEL_LEN:-8192}"
 export VLLM_MAX_NUM_SEQS="${VLLM_MAX_NUM_SEQS:-128}"
 export VLLM_MAX_NUM_BATCHED_TOKENS="${VLLM_MAX_NUM_BATCHED_TOKENS:-8192}"
 
 # Limit number of examples for debugging/sampling.
-# Use GEN_LIMIT=-1 for full MMLU-Pro. 500 for first 500 examples
 export GEN_LIMIT="${GEN_LIMIT:--1}"
 export INNER_LOG_INTERVAL="${INNER_LOG_INTERVAL:-20}"
 
-# MMLU-Pro evaluation mode:
 #   direct_likelihood  -> no-think label likelihood
 #   direct_generate    -> no-think short generation + final answer parsing
 #   think_generate     -> think-mode generation + final answer parsing
-export MMLU_PRO_EVAL_MODE="${MMLU_PRO_EVAL_MODE:-direct_generate}"
-export MMLU_PRO_LABEL_TOP_LOGPROBS="${MMLU_PRO_LABEL_TOP_LOGPROBS:-20}"
 
 # Single-node layout:
 #   GPU 0: LLM server
@@ -131,14 +124,11 @@ echo "GEN_MAX_INPUT_LENGTH=$GEN_MAX_INPUT_LENGTH"
 echo "MAX_PIECE_TOKENS=$MAX_PIECE_TOKENS"
 echo "FORCE_PIECE_LEN=$FORCE_PIECE_LEN"
 echo "GEN_MAX_NEW_TOKENS=$GEN_MAX_NEW_TOKENS"
-echo "MMLU_PRO_MAX_NEW_TOKENS=$MMLU_PRO_MAX_NEW_TOKENS"
 echo "GEN_LIMIT=$GEN_LIMIT"
 echo "VLLM_MAX_MODEL_LEN=$VLLM_MAX_MODEL_LEN"
 echo "VLLM_MAX_NUM_SEQS=$VLLM_MAX_NUM_SEQS"
 echo "VLLM_MAX_NUM_BATCHED_TOKENS=$VLLM_MAX_NUM_BATCHED_TOKENS"
 echo "INNER_LOG_INTERVAL=$INNER_LOG_INTERVAL"
-echo "MMLU_PRO_EVAL_MODE=$MMLU_PRO_EVAL_MODE"
-echo "MMLU_PRO_LABEL_TOP_LOGPROBS=$MMLU_PRO_LABEL_TOP_LOGPROBS"
 echo "START_RM=$START_RM"
 echo "PRED_ROUTER_DEVICES=$PRED_ROUTER_DEVICES"
 echo "ROUTER_NUM_LAYERS=$ROUTER_NUM_LAYERS"
@@ -295,7 +285,7 @@ need_task () {
 
 benchmarks_for_setup () {
   if [[ "$TASKS_CLEAN" == "all" ]]; then
-    echo "gsm8k,humaneval,ifeval,alpacaeval,mmlu_pro"
+    echo "gsm8k,humaneval,ifeval"
   else
     echo "$TASKS_CLEAN"
   fi
@@ -303,8 +293,7 @@ benchmarks_for_setup () {
 
 tasks_for_generation () {
   if [[ "$TASKS_CLEAN" == "all" ]]; then
-    # Run tasks one by one so MMLU-Pro can use its own max_new_tokens.
-    echo "gsm8k,humaneval,ifeval,alpacaeval,mmlu_pro"
+    echo "gsm8k,humaneval,ifeval"
   else
     echo "$TASKS_CLEAN"
   fi
@@ -495,14 +484,10 @@ run_generate_one_task () {
   echo "FORCE_ACTION=$FORCE_ACTION"
   echo "ROUTER_CKPT=$ROUTER_CKPT"
   echo "GEN_LIMIT=$GEN_LIMIT"
-  echo "MMLU_PRO_EVAL_MODE=$MMLU_PRO_EVAL_MODE"
 
   export ROUTER_DEVICES="$PRED_ROUTER_DEVICES"
 
   local TASK_MAX_NEW_TOKENS="$GEN_MAX_NEW_TOKENS"
-  if [[ "$task" == "mmlu_pro" ]]; then
-    TASK_MAX_NEW_TOKENS="$MMLU_PRO_MAX_NEW_TOKENS"
-  fi
 
   echo "TASK_MAX_NEW_TOKENS=$TASK_MAX_NEW_TOKENS"
   echo "MAX_PIECE_TOKENS=$MAX_PIECE_TOKENS"
@@ -520,9 +505,7 @@ cd "$WORKDIR" && python3 "$GEN_SCRIPT" \
   --force_piece_len "$FORCE_PIECE_LEN" \
   --limit "$GEN_LIMIT" \
   --inner_log_interval "$INNER_LOG_INTERVAL" \
-  --force_action "$FORCE_ACTION" \
-  --mmlu_pro_eval_mode "$MMLU_PRO_EVAL_MODE" \
-  --mmlu_pro_label_top_logprobs "$MMLU_PRO_LABEL_TOP_LOGPROBS"
+  --force_action "$FORCE_ACTION"
 EOF
 )
 
@@ -550,12 +533,12 @@ run_generate_predictions () {
     fi
 
     case "$t" in
-      gsm8k|humaneval|ifeval|alpacaeval|mmlu_pro)
+      gsm8k|humaneval|ifeval)
         run_generate_one_task "$t"
         ;;
       *)
         echo "ERROR: Unknown generation task: $t"
-        echo "Allowed: gsm8k, humaneval, ifeval, alpacaeval, mmlu_pro, all"
+        echo "Allowed: gsm8k, humaneval, ifeval, all"
         exit 1
         ;;
     esac
@@ -569,101 +552,13 @@ run_generate_predictions () {
 
 run_evaluation_score () {
   echo ">>> Step 3: run evaluation score"
-
-  local WORK="$WORKDIR"
-  local NEWENV="$WORK/envs/bench_eval_py311"
-  local BENCH_DATA="$WORK/bench_data"
-  local SCORER_BIN="$WORK/run_scores.sh"
-
-  export PYTHON_BIN="$NEWENV/bin/python3"
-
-  export RUN_GSM8K
-  export RUN_HUMANEVAL
-  export RUN_IFEVAL
-  export RUN_ALPACAEVAL
-  export RUN_MMLU_PRO
-
+  export BENCH_DATA="${BENCH_DATA:-$WORKDIR/bench_data}"
+  export PYTHON_BIN="${PYTHON_BIN:-python3}"
   RUN_GSM8K="$(flag_for_task gsm8k)"
   RUN_HUMANEVAL="$(flag_for_task humaneval)"
   RUN_IFEVAL="$(flag_for_task ifeval)"
-  RUN_ALPACAEVAL="$(flag_for_task alpacaeval)"
-  RUN_MMLU_PRO="$(flag_for_task mmlu_pro)"
-
-  export RUN_GSM8K RUN_HUMANEVAL RUN_IFEVAL RUN_ALPACAEVAL RUN_MMLU_PRO
-
-  export INSTALL_DEPS="${INSTALL_DEPS:-0}"
-
-  export GSM8K_PREDS="${GSM8K_PREDS:-bench_data/gsm8k/preds.jsonl}"
-  export HUMANEVAL_SAMPLES="${HUMANEVAL_SAMPLES:-bench_data/humaneval/samples.jsonl}"
-  export IFEVAL_RESPONSES="${IFEVAL_RESPONSES:-bench_data/ifeval/responses.jsonl}"
-  export ALPACAEVAL_OUTPUTS="${ALPACAEVAL_OUTPUTS:-bench_data/alpacaeval/model_outputs_ours.json}"
-  export MMLU_PRO_PREDS="${MMLU_PRO_PREDS:-bench_data/mmlu_pro/preds.jsonl}"
-
-  # Only set up AlpacaEval local judge when AlpacaEval is actually requested.
-  if [[ "$RUN_ALPACAEVAL" == "1" ]]; then
-    #export ALPACAEVAL_OUTPUTS="${ALPACAEVAL_OUTPUTS:-bench_data/alpacaeval/model_outputs.json}"
-    # This job requests 240G RAM; default judge batch is still conservative.
-    #export LOCAL_JUDGE_MODEL="${LOCAL_JUDGE_MODEL:-meta-llama/Llama-3.1-70B-Instruct}"
-    #export ALPACA_JUDGE_BATCH_SIZE="${ALPACA_JUDGE_BATCH_SIZE:-4}"
-    #export ALPACA_MAX_NEW_TOKENS="${ALPACA_MAX_NEW_TOKENS:-8}"
-    export ALPACA_REFERENCE_OUTPUTS="${ALPACA_REFERENCE_OUTPUTS:-bench_data/alpacaeval/model_outputs_llm.json}"
-    #export ALPACA_REFERENCE_OUTPUTS="${ALPACA_REFERENCE_OUTPUTS:-bench_data/alpacaeval/llama31_8b_instruct_outputs.json}"
-    #export ALPACA_LOCAL_JUDGE_SCRIPT="${ALPACA_LOCAL_JUDGE_SCRIPT:-./alpaca_local_judge.py}"
-
-    export LOCAL_JUDGE_MODEL="${LOCAL_JUDGE_MODEL:-google/gemma-3-27b-it}"
-    export ALPACA_JUDGE_BATCH_SIZE="${ALPACA_JUDGE_BATCH_SIZE:-32}"
-    export ALPACA_MAX_NEW_TOKENS="${ALPACA_MAX_NEW_TOKENS:-8}"
-    #export ALPACA_REFERENCE_OUTPUTS="${ALPACA_REFERENCE_OUTPUTS:-bench_data/alpacaeval/deepseek_v4_flash_outputs.json}"
-    export ALPACA_LOCAL_JUDGE_SCRIPT="${ALPACA_LOCAL_JUDGE_SCRIPT:-./alpaca_local_judge.py}"
-  else
-    echo "AlpacaEval disabled; skip local judge model setup."
-  fi
-
-
-  echo "========== Eval flags =========="
-  echo "RUN_GSM8K=$RUN_GSM8K"
-  echo "RUN_HUMANEVAL=$RUN_HUMANEVAL"
-  echo "RUN_IFEVAL=$RUN_IFEVAL"
-  echo "RUN_ALPACAEVAL=$RUN_ALPACAEVAL"
-  echo "RUN_MMLU_PRO=$RUN_MMLU_PRO"
-  if [[ "$RUN_ALPACAEVAL" == "1" ]]; then
-    echo "ALPACA_JUDGE_BATCH_SIZE=$ALPACA_JUDGE_BATCH_SIZE"
-    echo "ALPACA_MAX_NEW_TOKENS=$ALPACA_MAX_NEW_TOKENS"
-    echo "LOCAL_JUDGE_MODEL=$LOCAL_JUDGE_MODEL"
-    echo "ALPACA_REFERENCE_OUTPUTS=$ALPACA_REFERENCE_OUTPUTS"
-  else
-    echo "AlpacaEval judge: disabled"
-  fi 
-  echo "================================"
-
-  chmod +x "$SCORER_BIN"
-
-  # If MMLU-Pro is generated with GEN_LIMIT>0, evaluate only the generated subset.
-  # Otherwise the default scorer uses the full 12032-example denominator and
-  # incorrectly treats ungenerated examples as missing.
-  if [[ "$RUN_MMLU_PRO" == "1" && "${GEN_LIMIT:- -1}" != "-1" && "${GEN_LIMIT:-0}" != "0" ]]; then
-    echo "MMLU-Pro sample evaluation enabled: GEN_LIMIT=$GEN_LIMIT"
-    echo "Use score_mmlu_pro_subset.py so total = number of predictions."
-
-    # If other tasks are requested together with MMLU-Pro, score them first
-    # with MMLU-Pro temporarily disabled.
-    if [[ "$RUN_GSM8K" == "1" || "$RUN_HUMANEVAL" == "1" || "$RUN_IFEVAL" == "1" || "$RUN_ALPACAEVAL" == "1" ]]; then
-      OLD_RUN_MMLU_PRO="$RUN_MMLU_PRO"
-      export RUN_MMLU_PRO=0
-      bash "$SCORER_BIN" "$BENCH_DATA"
-      export RUN_MMLU_PRO="$OLD_RUN_MMLU_PRO"
-    else
-      echo "Only MMLU-Pro requested; skip full run_scores.sh."
-    fi
-
-    "$PYTHON_BIN" score_mmlu_pro_subset.py \
-      --preds "$MMLU_PRO_PREDS" \
-      --bench_root "$BENCH_DATA/mmlu_pro" \
-      --max_new_tokens "$MMLU_PRO_MAX_NEW_TOKENS" \
-      --save "$BENCH_DATA/results/mmlu_pro_sample_eval.json"
-  else
-    bash "$SCORER_BIN" "$BENCH_DATA"
-  fi
+  export RUN_GSM8K RUN_HUMANEVAL RUN_IFEVAL
+  bash "$WORKDIR/run_scores.sh"
 }
 
 # ============================================================

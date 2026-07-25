@@ -15,7 +15,6 @@ SCORER_BIN="$WORK/run_scores.sh" # Path to the scoring script.
 
 # download code and data
 #echo ">>> Starting download data"
-#BENCHMARKS=mmlu_pro bash setup_bench.sh bench_data
 
 # 2. Generate benchmark predictions.
 #echo ">>> Starting Inference with Baseline Model"
@@ -25,8 +24,6 @@ echo $MODEL_NAME
 $NEWENV/bin/python3 generate_preds_baseline.py --model_path $MODEL_PATH --task all 
 #--max_new_tokens 16
 
-#mmlu_pro use lable likelihood scoring
-#$NEWENV/bin/python3 score_mmlu_pro_choice_ll.py   --model_path Qwen/Qwen3-8B   --bench_root bench_data   --batch_size 64   --max_length 2048
 
 # comb-jelly prediction generation see run_sanity_test_router.sh
 #python3 generate_preds_ours.py \
@@ -41,8 +38,6 @@ export PYTHON_BIN="$NEWENV/bin/python3"
 export RUN_GSM8K=1 
 export RUN_HUMANEVAL=1 
 export RUN_IFEVAL=1
-export RUN_ALPACAEVAL=1 
-export RUN_MMLU_PRO=1
 export INSTALL_DEPS=0 # Set to 0 when dependencies are already installed.
 export LOCAL_JUDGE_MODEL=google/gemma-3-27b-it
 #Llama-3.3-70B-Instruct
@@ -50,24 +45,12 @@ export LOCAL_JUDGE_MODEL=google/gemma-3-27b-it
 export GSM8K_PREDS=bench_data/gsm8k/preds_$MODEL_NAME.jsonl 
 export HUMANEVAL_SAMPLES=bench_data/humaneval/samples_$MODEL_NAME.jsonl 
 export IFEVAL_RESPONSES=bench_data/ifeval/responses_$MODEL_NAME.jsonl 
-export ALPACAEVAL_OUTPUTS=bench_data/alpacaeval/model_outputs_$MODEL_NAME.json 
-export MMLU_PRO_PREDS=bench_data/mmlu_pro/preds_$MODEL_NAME.jsonl
 
 #comb-jelly
 #export GSM8K_PREDS=bench_data/gsm8k/preds.jsonl
 #export HUMANEVAL_SAMPLES=bench_data/humaneval/samples.jsonl
 #export IFEVAL_RESPONSES=bench_data/ifeval/responses.jsonl
-#export ALPACAEVAL_OUTPUTS=bench_data/alpacaeval/model_outputs.json
-#export MMLU_PRO_PREDS=bench_data/mmlu_pro/preds.jsonl
 
-#special parameter for alpaca
-export ALPACA_JUDGE_BATCH_SIZE=8
-export ALPACA_MAX_NEW_TOKENS=16
-export ALPACA_REFERENCE_OUTPUTS=bench_data/alpacaeval/deepseek_v4_flash_outputs.json
-export ALPACA_LOCAL_JUDGE_SCRIPT=./alpaca_local_judge.py 
-#export ALPACAEVAL_OUTPUTS=bench_data/alpacaeval/model_outputs_llm.json 
-#export MMLU_PRO_PREDS=bench_data/mmlu_pro/preds_llm.jsonl 
-#export MMLU_PRO_PREDS=bench_data/mmlu_pro/preds_choice_ll.jsonl
 # Make the scorer executable.
 chmod +x "$SCORER_BIN"
 

@@ -160,248 +160,6 @@ def clean_humaneval_completion(text: str) -> str:
     return text
 
 
-def build_mmlu_pro_instruction(
-    query: str,
-    think_mode: bool = False,
-    likelihood_mode: bool = False,
-) -> str:
-    """
-    MMLU-Pro prompt variants.
-
-    direct_likelihood:
-      no-think label likelihood.
-    direct_generate:
-      no-think short generation.
-    think_generate:
-      think-mode generation, final line should be "Answer: X".
-    """
-    if likelihood_mode:
-        return f"""Answer the following multiple-choice question.
-{query}
-
-Return only the option letter. Do not explain.
-For example, if option B is correct, output exactly:
-B"""
-
-    if think_mode:
-        return f"""Answer the following multiple-choice question.
-{query}
-
-You may reason step by step, but keep the reasoning concise.
-After reasoning, end your response with exactly one line:
-Answer: <option letter>
-
-For example, if option B is correct, the final line must be:
-Answer: B"""
-
-    return f"""Answer the following multiple-choice question.
-{query}
-
-Return exactly one option letter and nothing else. Do not explain.
-For example, if option B is correct, output exactly:
-B"""
-
-
-def extract_mmlu_pro_labels(query: str) -> List[str]:
-    """Execute extract mmlu pro labels.
-    
-    Args:
-        query: Input value consumed by this function.
-    
-    Returns:
-        The value produced by this function, or ``None`` for side-effect-only operations.
-    """
-    s = str(query)
-    labels = set()
-    patterns = [
-        r"(?:^|\n)\s*\(?([A-J])\)?\s*[\.:\)]\s+",
-        r"(?:^|\n)\s*([A-J])\s*[-ââ]\s+",
-    ]
-    for pat in patterns:
-        for m in re.finditer(pat, s):
-            labels.add(m.group(1).upper())
-    labels = sorted(labels)
-    return labels if len(labels) >= 2 else list("ABCDEFGHIJ")
-
-
-def clean_mmlu_pro_completion(text: str) -> str:
-    """Execute clean mmlu pro completion.
-    
-    Args:
-        text: Input value consumed by this function.
-    
-    Returns:
-        The value produced by this function, or ``None`` for side-effect-only operations.
-    """
-    if not text:
-        return ""
-    s = str(text).strip()
-    tail = re.split(r"(?i)</think>", s)[-1].strip()
-
-    marker_patterns = [
-        r"(?i)\bfinal\s+answer\b\s*(?:is|:|ïŒ)?\s*[\(\[]?\s*([A-J])\b",
-        r"(?i)\banswer\b\s*(?:is|:|ïŒ)?\s*[\(\[]?\s*([A-J])\b",
-    ]
-    for part in (tail, s):
-        for pat in marker_patterns:
-            matches = list(re.finditer(pat, part))
-            if matches:
-                return matches[-1].group(1).upper()
-
-    m = re.search(r"^\s*[\(\[]?\s*([A-J])\s*[\)\]\.:ïŒ-]", tail)
-    if m:
-        return m.group(1).upper()
-
-    lines = [x.strip() for x in tail.splitlines() if x.strip()]
-    for line in reversed(lines[-5:]):
-        m = re.search(r"^\s*[\(\[]?\s*([A-J])\s*[\)\]\.:ïŒ-]?", line)
-        if m:
-            return m.group(1).upper()
-
-    matches = re.findall(r"(?<![A-Za-z])([A-J])(?![A-Za-z])", tail)
-    if matches:
-        return matches[-1].upper()
-    return ""
-
-
-def normalize_label_token(tok: str) -> str:
-    """Execute normalize label token.
-    
-    Args:
-        tok: Input value consumed by this function.
-    
-    Returns:
-        The value produced by this function, or ``None`` for side-effect-only operations.
-    """
-    s = str(tok).strip()
-    s = s.replace("Ä ", "").strip()
-    s = s.lstrip("([")
-    s = s.rstrip("]).,:ïŒ;")
-    if len(s) >= 1 and s[0].upper() in list("ABCDEFGHIJ"):
-        if len(s) == 1 or not s[1].isalpha():
-            return s[0].upper()
-    return ""
-
-
-# ===========================
-# vLLM likelihood helpers for MMLU-Pro
-# ===========================
-
-def post_vllm_completion_json(
-    base_url: str,
-    model_name: str,
-    prompts: List[str],
-    max_tokens: int = 1,
-    temperature: float = 0.0,
-    top_p: float = 1.0,
-    logprobs: int = 20,
-    timeout: float = 300.0,
-) -> Dict[str, Any]:
-    """Execute post vllm completion json.
-    
-    Args:
-        base_url: Input value consumed by this function.
-        model_name: Input value consumed by this function.
-        prompts: Input value consumed by this function.
-        max_tokens: Input value consumed by this function.
-        temperature: Input value consumed by this function.
-        top_p: Input value consumed by this function.
-        logprobs: Input value consumed by this function.
-        timeout: Input value consumed by this function.
-    
-    Returns:
-        The value produced by this function, or ``None`` for side-effect-only operations.
-    """
-    payload = {
-        "model": model_name,
-        "prompt": prompts,
-        "max_tokens": max_tokens,
-        "temperature": temperature,
-        "top_p": top_p,
-        "logprobs": logprobs,
-    }
-    data = json.dumps(payload).encode("utf-8")
-    req = urllib.request.Request(
-        base_url,
-        data=data,
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8"))
-
-
-def score_mmlu_labels_with_vllm(
-    base_url: str,
-    model_name: str,
-    prompts: List[str],
-    label_sets: List[List[str]],
-    top_logprobs: int = 20,
-    timeout: float = 300.0,
-) -> Tuple[List[str], List[Dict[str, float]]]:
-    """Execute score mmlu labels with vllm.
-    
-    Args:
-        base_url: Input value consumed by this function.
-        model_name: Input value consumed by this function.
-        prompts: Input value consumed by this function.
-        label_sets: Input value consumed by this function.
-        top_logprobs: Input value consumed by this function.
-        timeout: Input value consumed by this function.
-    
-    Returns:
-        The value produced by this function, or ``None`` for side-effect-only operations.
-    """
-    if not prompts:
-        return [], []
-
-    resp = post_vllm_completion_json(
-        base_url=base_url,
-        model_name=model_name,
-        prompts=prompts,
-        max_tokens=1,
-        temperature=0.0,
-        top_p=1.0,
-        logprobs=top_logprobs,
-        timeout=timeout,
-    )
-
-    choices = resp.get("choices", [])
-    choices = sorted(choices, key=lambda x: int(x.get("index", 0)))
-
-    preds, score_dicts = [], []
-    for choice, labels in zip(choices, label_sets):
-        logprobs_obj = choice.get("logprobs") or {}
-        top_logprobs_list = logprobs_obj.get("top_logprobs") or []
-        top0 = top_logprobs_list[0] if top_logprobs_list and top_logprobs_list[0] is not None else {}
-
-        scores = {lab: -1e9 for lab in labels}
-        for tok, lp in top0.items():
-            norm = normalize_label_token(tok)
-            if norm in scores:
-                try:
-                    scores[norm] = max(scores[norm], float(lp))
-                except Exception:
-                    pass
-
-        if all(v <= -1e8 for v in scores.values()):
-            text = choice.get("text", "")
-            pred = clean_mmlu_pro_completion(text)
-            if pred not in scores:
-                pred = labels[0]
-        else:
-            pred = max(scores.items(), key=lambda x: x[1])[0]
-
-        preds.append(pred)
-        score_dicts.append(scores)
-
-    return preds, score_dicts
-
-
-# ===========================
-# Checkpoint loading
-# ===========================
-
 def load_policy_state_and_infer_shapes(router_ckpt: str):
     """
     Load the trainable policy head state.
@@ -817,7 +575,6 @@ def generate_batch_with_router(
     force_action: str = "router",
     force_piece_len: int = -1,
     enable_thinking_override: Optional[bool] = None,
-    stop_on_mmlu_answer: bool = False,
 ):
     """Execute generate batch with router.
     
@@ -837,7 +594,6 @@ def generate_batch_with_router(
         force_action: Input value consumed by this function.
         force_piece_len: Input value consumed by this function.
         enable_thinking_override: Input value consumed by this function.
-        stop_on_mmlu_answer: Input value consumed by this function.
     
     Returns:
         The value produced by this function, or ``None`` for side-effect-only operations.
@@ -980,25 +736,6 @@ def generate_batch_with_router(
                     raw_piece = raw_piece or ""
                     clean_piece, eos_hit = strip_at_first_stop(raw_piece, stop_strings)
 
-                    current_text = partial_answers[i] + clean_piece
-                    mmlu_answer_hit = False
-                    if stop_on_mmlu_answer:
-                        text_now = current_text.strip()
-                        mmlu_answer_hit = bool(
-                            re.search(
-                                r"(?is)\b(?:final\s+answer|answer)\b\s*(?:is|:|ïŒ)?\s*[\(\[]?\s*([A-J])\b\s*$",
-                                text_now,
-                            )
-                            or re.search(
-                                r"(?is)</think>\s*[\r\n\s]*[\(\[]?\s*([A-J])\s*[\)\]\.:ïŒ-]",
-                                text_now,
-                            )
-                            or re.search(
-                                r"(?is)^\s*[\(\[]?\s*([A-J])\s*[\)\]\.:ïŒ-]?\s*$",
-                                text_now,
-                            )
-                        )
-
                     start_pos = int(gen_counts[i].item())
                     actual_len = piece_token_len(tokenizer, clean_piece, req_len)
                     end_pos = min(T, start_pos + actual_len)
@@ -1027,7 +764,6 @@ def generate_batch_with_router(
                     if (
                         raw_piece == ""
                         or eos_hit
-                        or mmlu_answer_hit
                         or int(gen_counts[i].item()) >= T
                     ):
                         next_alive[i] = False
@@ -1084,127 +820,6 @@ def generate_batch_with_router(
 
 
 @torch.inference_mode()
-def generate_mmlu_pro_direct_likelihood_batch(
-    queries,
-    cfg,
-    device,
-    tokenizer,
-    router,
-    policy,
-    slm_client,
-    llm_client,
-    max_input_length=-1,
-    use_argmax=True,
-    force_action: str = "router",
-    label_top_logprobs: int = 20,
-):
-    """
-    Standard no-think MMLU-Pro label-likelihood evaluation.
-
-    The router still selects which model scores the answer position. Span length
-    is irrelevant here because label likelihood is a one-token scoring call.
-    """
-    batch_size = len(queries)
-    head_device = router.head_device
-
-    instructions = [build_mmlu_pro_instruction(q, think_mode=False, likelihood_mode=True) for q in queries]
-    label_sets = [extract_mmlu_pro_labels(q) for q in queries]
-
-    base_prompts = [
-        cj.build_prompt_for_generate(False, tokenizer, instructions[i], "")
-        for i in range(batch_size)
-    ]
-
-    prefill_max_len = resolve_router_prefill_max_len(cfg, max_input_length)
-    router.init_states(base_prompts, max_length=prefill_max_len)
-
-    hidden_size = int(getattr(policy, "hidden_size", policy.usage_pos_emb.weight.shape[1]))
-    usage_emb = torch.zeros((batch_size, hidden_size), device=head_device, dtype=torch.float32)
-
-    feat_lm = router.gather_features(batch_size, hidden_size).to(torch.float32)
-    model_logits, _length_logits, _ = policy_forward(policy, feat_lm, usage_emb)
-
-    if force_action == "llm":
-        actions_t = torch.ones((batch_size,), device=head_device, dtype=torch.long)
-    elif force_action == "slm":
-        actions_t = torch.zeros((batch_size,), device=head_device, dtype=torch.long)
-    else:
-        if use_argmax:
-            actions_t = torch.argmax(model_logits, dim=-1)
-        else:
-            dist = torch.distributions.Categorical(logits=model_logits)
-            actions_t = dist.sample()
-
-    actions_cpu = actions_t.detach().cpu().tolist()
-    slm_indices = [i for i, a in enumerate(actions_cpu) if int(a) == 0]
-    llm_indices = [i for i, a in enumerate(actions_cpu) if int(a) == 1]
-
-    print(f"[mmlu-pro likelihood] slm={len(slm_indices)} llm={len(llm_indices)}", flush=True)
-
-    responses = [""] * batch_size
-    label_scores = [{} for _ in range(batch_size)]
-
-    if slm_indices:
-        prompts = [base_prompts[i] for i in slm_indices]
-        labs = [label_sets[i] for i in slm_indices]
-        preds, scores = score_mmlu_labels_with_vllm(
-            base_url=cfg.slm_base_url,
-            model_name=cfg.slm_model_name,
-            prompts=prompts,
-            label_sets=labs,
-            top_logprobs=label_top_logprobs,
-            timeout=getattr(cfg, "request_timeout", 300.0),
-        )
-        for i, pred, score in zip(slm_indices, preds, scores):
-            responses[i] = pred
-            label_scores[i] = score
-
-    if llm_indices:
-        prompts = [base_prompts[i] for i in llm_indices]
-        labs = [label_sets[i] for i in llm_indices]
-        preds, scores = score_mmlu_labels_with_vllm(
-            base_url=cfg.llm_base_url,
-            model_name=cfg.llm_model_name,
-            prompts=prompts,
-            label_sets=labs,
-            top_logprobs=label_top_logprobs,
-            timeout=getattr(cfg, "request_timeout", 300.0),
-        )
-        for i, pred, score in zip(llm_indices, preds, scores):
-            responses[i] = pred
-            label_scores[i] = score
-
-    stats_list = []
-    for i, a in enumerate(actions_cpu):
-        action = int(a)
-        stats_list.append(
-            {
-                "slm_tokens": 1 if action == 0 else 0,
-                "llm_tokens": 1 if action == 1 else 0,
-                "total_tokens": 1,
-                "llm_usage_ratio": 1.0 if action == 1 else 0.0,
-                "switch_count": 0,
-                "switch_ratio": 0.0,
-                "decision_count": 1,
-                "decisions_per_token": 1.0,
-                "avg_requested_span_len": 1.0,
-                "avg_actual_span_len": 1.0,
-                "action_trace": [action],
-                "decision_trace": [action],
-                "requested_span_trace": [1],
-                "actual_span_trace": [1],
-                "mmlu_pro_eval_mode": "direct_likelihood",
-                "mmlu_pro_label_scores": label_scores[i],
-            }
-        )
-
-    return responses, stats_list
-
-
-# ===========================
-# Task runner
-# ===========================
-
 def run_router_gen(
     cfg,
     device,
@@ -1227,8 +842,6 @@ def run_router_gen(
     inner_log_interval: int = 20,
     force_action: str = "router",
     force_piece_len: int = -1,
-    mmlu_pro_eval_mode: str = "think_generate",
-    mmlu_pro_label_top_logprobs: int = 20,
 ):
     """Execute run router gen.
     
@@ -1254,8 +867,6 @@ def run_router_gen(
         inner_log_interval: Input value consumed by this function.
         force_action: Input value consumed by this function.
         force_piece_len: Input value consumed by this function.
-        mmlu_pro_eval_mode: Input value consumed by this function.
-        mmlu_pro_label_top_logprobs: Input value consumed by this function.
     
     Returns:
         The value produced by this function, or ``None`` for side-effect-only operations.
@@ -1268,9 +879,6 @@ def run_router_gen(
     print(f"Force action: {force_action}")
     print(f"Force piece len: {force_piece_len}")
     print(f"Task type: {task_type}")
-    if task_type == "mmlu_pro":
-        print(f"MMLU-Pro eval mode: {mmlu_pro_eval_mode}")
-
     data = load_json_or_jsonl(input_path, is_json=is_json)
     if limit is not None and limit > 0:
         data = data[:limit]
@@ -1288,33 +896,11 @@ def run_router_gen(
 
         raw_queries = [item[query_key] for item in batch_items]
 
-        if task_type == "mmlu_pro" and mmlu_pro_eval_mode == "direct_likelihood":
-            responses, stats_list = generate_mmlu_pro_direct_likelihood_batch(
-                queries=raw_queries,
-                cfg=cfg,
-                device=device,
-                tokenizer=tokenizer,
-                router=router,
-                policy=policy,
-                slm_client=slm_client,
-                llm_client=llm_client,
-                max_input_length=max_input_length,
-                use_argmax=use_argmax,
-                force_action=force_action,
-                label_top_logprobs=mmlu_pro_label_top_logprobs,
-            )
-        else:
-            queries = []
-            for query in raw_queries:
-                if task_type == "humaneval":
-                    query = build_humaneval_instruction(query)
-                elif task_type == "mmlu_pro":
-                    query = build_mmlu_pro_instruction(
-                        query,
-                        think_mode=(mmlu_pro_eval_mode == "think_generate"),
-                        likelihood_mode=False,
-                    )
-                queries.append(query)
+        queries = []
+        for query in raw_queries:
+            if task_type == "humaneval":
+                query = build_humaneval_instruction(query)
+            queries.append(query)
 
             responses, stats_list = generate_batch_with_router(
                 queries=queries,
@@ -1331,23 +917,12 @@ def run_router_gen(
                 inner_log_interval=inner_log_interval,
                 force_action=force_action,
                 force_piece_len=force_piece_len,
-                enable_thinking_override=(
-                    (mmlu_pro_eval_mode == "think_generate")
-                    if task_type == "mmlu_pro" and mmlu_pro_eval_mode in ("direct_generate", "think_generate")
-                    else None
-                ),
-                stop_on_mmlu_answer=(
-                    task_type == "mmlu_pro" and mmlu_pro_eval_mode in ("direct_generate", "think_generate")
-                ),
+                enable_thinking_override=None,
             )
 
         for item, response, stats in zip(batch_items, responses, stats_list):
             if task_type == "humaneval":
                 response = clean_humaneval_completion(response)
-            elif task_type == "mmlu_pro" and mmlu_pro_eval_mode in ("direct_generate", "think_generate"):
-                item["_raw_response"] = response
-                response = clean_mmlu_pro_completion(response)
-
             item[resp_key] = response
             item["_router_stats"] = stats
             all_stats.append(stats)
@@ -1396,7 +971,7 @@ def main():
         "--task",
         type=str,
         default="gsm8k",
-        choices=["gsm8k", "humaneval", "ifeval", "alpacaeval", "mmlu_pro", "all"],
+        choices=["gsm8k", "humaneval", "ifeval", "all"],
     )
     parser.add_argument("--bench_root", type=str, default="bench_data")
     parser.add_argument("--batch_size", type=int, default=8)
@@ -1449,25 +1024,6 @@ def main():
         choices=["router", "slm", "llm"],
         help="Force all model choices to SLM or LLM for sanity checks/baselines.",
     )
-    parser.add_argument(
-        "--mmlu_pro_eval_mode",
-        type=str,
-        default="direct_generate",
-        choices=["direct_likelihood", "direct_generate", "think_generate"],
-        help=(
-            "MMLU-Pro evaluation protocol. "
-            "direct_likelihood disables think mode and scores option-label likelihood; "
-            "direct_generate disables think mode, generates a short answer, and parses the label; "
-            "think_generate enables think mode, generates reasoning, and parses final answer."
-        ),
-    )
-    parser.add_argument(
-        "--mmlu_pro_label_top_logprobs",
-        type=int,
-        default=20,
-        help="Top logprobs requested from vLLM for MMLU-Pro direct_likelihood mode.",
-    )
-
     args = parser.parse_args()
 
     bench_root = Path(args.bench_root)
@@ -1493,8 +1049,6 @@ def main():
     print(f"max_piece_tokens={getattr(cfg, 'max_piece_tokens', 'NA')}")
     print(f"force_piece_len={args.force_piece_len}")
     print(f"argmax_router={use_argmax}")
-    print(f"mmlu_pro_eval_mode={args.mmlu_pro_eval_mode}")
-    print(f"mmlu_pro_label_top_logprobs={args.mmlu_pro_label_top_logprobs}")
     print("=======================================")
 
     common_kwargs = dict(
@@ -1545,30 +1099,6 @@ def main():
             resp_key="response",
             is_json=False,
         )
-
-    if args.task in ["alpacaeval", "all"]:
-        run_router_gen(
-            **common_kwargs,
-            input_path=bench_root / "alpacaeval/model_outputs.json",
-            output_path=bench_root / "alpacaeval/model_outputs_ours.json",
-            query_key="instruction",
-            resp_key="output",
-            is_json=True,
-        )
-
-    if args.task in ["mmlu_pro", "all"]:
-        run_router_gen(
-            **common_kwargs,
-            input_path=bench_root / "mmlu_pro/prompts.jsonl",
-            output_path=bench_root / "mmlu_pro/preds.jsonl",
-            query_key="query",
-            resp_key="response",
-            is_json=False,
-            task_type="mmlu_pro",
-            mmlu_pro_eval_mode=args.mmlu_pro_eval_mode,
-            mmlu_pro_label_top_logprobs=args.mmlu_pro_label_top_logprobs,
-        )
-
 
 if __name__ == "__main__":
     main()

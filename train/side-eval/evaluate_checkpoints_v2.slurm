@@ -20,7 +20,6 @@ set -euo pipefail
 #   $OUT_ROOT/<combo_tag>/summary_wide.tsv
 #
 # Wide table format:
-#   checkpoint_name  metric  gsm8k  humaneval  ifeval  mmlu_pro
 # where metric is one of:
 #   score, llm_ratio, switch_ratio, avg_req_span
 # ============================================================
@@ -38,8 +37,8 @@ export RUN_DOWNLOAD="${RUN_DOWNLOAD:-0}"
 export RUN_GENERATE="${RUN_GENERATE:-1}"
 export RUN_EVAL="${RUN_EVAL:-1}"
 
-export TASKS="${TASKS:-gsm8k,humaneval,ifeval,mmlu_pro}"
-#gsm8k,humaneval,ifeval,mmlu_pro
+export TASKS="${TASKS:-gsm8k,humaneval,ifeval}"
+#gsm8k,humaneval,ifeval
 TASKS_CLEAN="${TASKS// /}"
 TASKS_CLEAN="${TASKS_CLEAN//-/_}"
 
@@ -48,10 +47,10 @@ for _t in "${_TASK_CHECK_ARRAY[@]}"; do
   _t="${_t// /}"
   [[ -z "$_t" ]] && continue
   case "$_t" in
-    gsm8k|humaneval|ifeval|alpacaeval|mmlu_pro|all) ;;
+    gsm8k|humaneval|ifeval|all) ;;
     *)
       echo "ERROR: Unknown TASKS item: $_t"
-      echo "Allowed: gsm8k, humaneval, ifeval, alpacaeval, mmlu_pro, all"
+      echo "Allowed: gsm8k, humaneval, ifeval, all"
       exit 1
       ;;
   esac
@@ -134,12 +133,9 @@ export BASELINE_FORCE_PIECE_LEN="${BASELINE_FORCE_PIECE_LEN:-$MAX_PIECE_TOKENS}"
 export RUN_BASELINES="${RUN_BASELINES:-0}"
 
 export GEN_MAX_NEW_TOKENS="${GEN_MAX_NEW_TOKENS:-512}"
-export MMLU_PRO_MAX_NEW_TOKENS="${MMLU_PRO_MAX_NEW_TOKENS:-16}"
 export GEN_LIMIT="${GEN_LIMIT:--1}"
 export INNER_LOG_INTERVAL="${INNER_LOG_INTERVAL:-20}"
 
-export MMLU_PRO_EVAL_MODE="${MMLU_PRO_EVAL_MODE:-direct_generate}"
-export MMLU_PRO_LABEL_TOP_LOGPROBS="${MMLU_PRO_LABEL_TOP_LOGPROBS:-20}"
 
 export VLLM_MAX_MODEL_LEN="${VLLM_MAX_MODEL_LEN:-8192}"
 export VLLM_MAX_NUM_SEQS="${VLLM_MAX_NUM_SEQS:-128}"
@@ -183,8 +179,6 @@ export INSTALL_DEPS="${INSTALL_DEPS:-0}"
 export GSM8K_PREDS="${GSM8K_PREDS:-bench_data/gsm8k/preds.jsonl}"
 export HUMANEVAL_SAMPLES="${HUMANEVAL_SAMPLES:-bench_data/humaneval/samples.jsonl}"
 export IFEVAL_RESPONSES="${IFEVAL_RESPONSES:-bench_data/ifeval/responses.jsonl}"
-export ALPACAEVAL_OUTPUTS="${ALPACAEVAL_OUTPUTS:-bench_data/alpacaeval/model_outputs_ours.json}"
-export MMLU_PRO_PREDS="${MMLU_PRO_PREDS:-bench_data/mmlu_pro/preds.jsonl}"
 
 # ============================================================
 # Output
@@ -197,7 +191,6 @@ INDEX_TSV="$OUT_ROOT/summary_index.tsv"
 GLOBAL_WIDE_TSV="$OUT_ROOT/summary_wide.tsv"
 
 echo -e "combo_tag\tmode\tcheckpoint_name\tckpt_path\tslm_model\tllm_model\tresult_dir" > "$INDEX_TSV"
-echo -e "combo_tag\tcheckpoint_name\tmetric\tgsm8k\thumaneval\tifeval\talpacaeval\tmmlu_pro" > "$GLOBAL_WIDE_TSV"
 
 # ============================================================
 # Task helpers
@@ -213,7 +206,7 @@ need_task () {
 
 benchmarks_for_setup () {
   if [[ "$TASKS_CLEAN" == "all" ]]; then
-    echo "gsm8k,humaneval,ifeval,alpacaeval,mmlu_pro"
+    echo "gsm8k,humaneval,ifeval"
   else
     echo "$TASKS_CLEAN"
   fi
@@ -221,7 +214,7 @@ benchmarks_for_setup () {
 
 tasks_for_generation () {
   if [[ "$TASKS_CLEAN" == "all" ]]; then
-    echo "gsm8k,humaneval,ifeval,alpacaeval,mmlu_pro"
+    echo "gsm8k,humaneval,ifeval"
   else
     echo "$TASKS_CLEAN"
   fi
@@ -585,14 +578,10 @@ run_generate_one_task () {
   echo "force_action=$force_action"
   echo "force_piece_len=$force_piece_len"
   echo "GEN_LIMIT=$GEN_LIMIT"
-  echo "MMLU_PRO_EVAL_MODE=$MMLU_PRO_EVAL_MODE"
 
   export ROUTER_DEVICES="$PRED_ROUTER_DEVICES"
 
   local TASK_MAX_NEW_TOKENS="$GEN_MAX_NEW_TOKENS"
-  if [[ "$task" == "mmlu_pro" ]]; then
-    TASK_MAX_NEW_TOKENS="$MMLU_PRO_MAX_NEW_TOKENS"
-  fi
 
   local GEN_CMD
   GEN_CMD=$(cat <<EOC
@@ -606,9 +595,7 @@ cd "$WORKDIR" && python3 "$GEN_SCRIPT" \
   --force_piece_len "$force_piece_len" \
   --limit "$GEN_LIMIT" \
   --inner_log_interval "$INNER_LOG_INTERVAL" \
-  --force_action "$force_action" \
-  --mmlu_pro_eval_mode "$MMLU_PRO_EVAL_MODE" \
-  --mmlu_pro_label_top_logprobs "$MMLU_PRO_LABEL_TOP_LOGPROBS"
+  --force_action "$force_action"
 EOC
 )
 
@@ -637,7 +624,7 @@ run_generate_all_tasks () {
     t="${t//-/_}"
     [[ -z "$t" ]] && continue
     case "$t" in
-      gsm8k|humaneval|ifeval|alpacaeval|mmlu_pro)
+      gsm8k|humaneval|ifeval)
         run_generate_one_task "$t" "$ckpt" "$force_action" "$force_piece_len"
         ;;
       *)
@@ -658,67 +645,13 @@ run_evaluation_score () {
     return 0
   fi
 
-  echo
-  echo ">>> Running evaluation"
-
-  local WORK="$WORKDIR"
-  local BENCH_DATA_LOCAL="$WORK/bench_data"
-  local SCORER_BIN="$WORK/run_scores.sh"
-
-  export RUN_GSM8K
-  export RUN_HUMANEVAL
-  export RUN_IFEVAL
-  export RUN_ALPACAEVAL
-  export RUN_MMLU_PRO
-
+  export BENCH_DATA="${BENCH_DATA:-$WORKDIR/bench_data}"
+  export PYTHON_BIN="${PYTHON_BIN:-python3}"
   RUN_GSM8K="$(flag_for_task gsm8k)"
   RUN_HUMANEVAL="$(flag_for_task humaneval)"
   RUN_IFEVAL="$(flag_for_task ifeval)"
-  RUN_ALPACAEVAL="$(flag_for_task alpacaeval)"
-  RUN_MMLU_PRO="$(flag_for_task mmlu_pro)"
-
-  export RUN_GSM8K RUN_HUMANEVAL RUN_IFEVAL RUN_ALPACAEVAL RUN_MMLU_PRO
-
-  if [[ "$RUN_ALPACAEVAL" == "1" ]]; then
-    export ALPACA_REFERENCE_OUTPUTS="${ALPACA_REFERENCE_OUTPUTS:-bench_data/alpacaeval/model_outputs_llm.json}"
-    export LOCAL_JUDGE_MODEL="${LOCAL_JUDGE_MODEL:-google/gemma-3-27b-it}"
-    export ALPACA_JUDGE_BATCH_SIZE="${ALPACA_JUDGE_BATCH_SIZE:-32}"
-    export ALPACA_MAX_NEW_TOKENS="${ALPACA_MAX_NEW_TOKENS:-8}"
-    export ALPACA_LOCAL_JUDGE_SCRIPT="${ALPACA_LOCAL_JUDGE_SCRIPT:-./alpaca_local_judge.py}"
-  else
-    echo "AlpacaEval disabled; skip local judge model setup."
-  fi
-
-  echo "========== Eval flags =========="
-  echo "RUN_GSM8K=$RUN_GSM8K"
-  echo "RUN_HUMANEVAL=$RUN_HUMANEVAL"
-  echo "RUN_IFEVAL=$RUN_IFEVAL"
-  echo "RUN_ALPACAEVAL=$RUN_ALPACAEVAL"
-  echo "RUN_MMLU_PRO=$RUN_MMLU_PRO"
-  echo "================================"
-
-  chmod +x "$SCORER_BIN"
-
-  if [[ "$RUN_MMLU_PRO" == "1" && "${GEN_LIMIT:- -1}" != "-1" && "${GEN_LIMIT:-0}" != "0" ]]; then
-    echo "MMLU-Pro sample evaluation enabled: GEN_LIMIT=$GEN_LIMIT"
-
-    if [[ "$RUN_GSM8K" == "1" || "$RUN_HUMANEVAL" == "1" || "$RUN_IFEVAL" == "1" || "$RUN_ALPACAEVAL" == "1" ]]; then
-      OLD_RUN_MMLU_PRO="$RUN_MMLU_PRO"
-      export RUN_MMLU_PRO=0
-      bash "$SCORER_BIN" "$BENCH_DATA_LOCAL"
-      export RUN_MMLU_PRO="$OLD_RUN_MMLU_PRO"
-    else
-      echo "Only MMLU-Pro requested; skip full run_scores.sh."
-    fi
-
-    "$PYTHON_BIN" score_mmlu_pro_subset.py \
-      --preds "$MMLU_PRO_PREDS" \
-      --bench_root "$BENCH_DATA_LOCAL/mmlu_pro" \
-      --max_new_tokens "$MMLU_PRO_MAX_NEW_TOKENS" \
-      --save "$BENCH_DATA_LOCAL/results/mmlu_pro_sample_eval.json"
-  else
-    bash "$SCORER_BIN" "$BENCH_DATA_LOCAL"
-  fi
+  export RUN_GSM8K RUN_HUMANEVAL RUN_IFEVAL
+  bash "$WORKDIR/run_scores.sh"
 }
 
 # ============================================================
@@ -756,12 +689,12 @@ from pathlib import Path
 combo_tag, checkpoint_name, out_dir, tasks_clean, combo_wide_tsv, global_wide_tsv = sys.argv[1:7]
 out_dir = Path(out_dir)
 
+all_tasks = ["gsm8k", "humaneval", "ifeval"]
 if tasks_clean == "all":
-    tasks = ["gsm8k", "humaneval", "ifeval", "alpacaeval", "mmlu_pro"]
+    tasks = all_tasks
 else:
     tasks = [t.strip().replace("-", "_") for t in tasks_clean.split(",") if t.strip()]
 
-all_tasks = ["gsm8k", "humaneval", "ifeval", "alpacaeval", "mmlu_pro"]
 # Keep a stable column schema. Empty cells mean task not run / metric not found.
 columns = all_tasks
 
@@ -777,20 +710,12 @@ score_key_priority = {
         "instruction_level_strict_acc", "inst_level_strict_acc",
         "loose_acc", "accuracy", "acc", "score"
     ],
-    "alpacaeval": [
-        "win_rate", "length_controlled_winrate", "lc_win_rate", "score"
-    ],
-    "mmlu_pro": [
-        "accuracy", "acc", "exact_match", "score", "correct_ratio"
-    ],
 }
 
 pred_files = {
     "gsm8k": out_dir / "preds" / "gsm8k_preds.jsonl",
     "humaneval": out_dir / "preds" / "humaneval_samples.jsonl",
     "ifeval": out_dir / "preds" / "ifeval_responses.jsonl",
-    "alpacaeval": out_dir / "preds" / "alpacaeval_outputs.json",
-    "mmlu_pro": out_dir / "preds" / "mmlu_pro_preds.jsonl",
 }
 
 num_re = re.compile(r"^-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?$")
@@ -840,8 +765,6 @@ def load_json(path):
 def extract_score(task):
     results_root = out_dir / "results"
     files = [p for p in iter_json_files(results_root) if task in p.name.lower() or task in str(p.parent).lower()]
-    if not files and task == "mmlu_pro":
-        files = [p for p in iter_json_files(results_root) if "mmlu" in p.name.lower() or "mmlu" in str(p.parent).lower()]
     if not files:
         return ""
 
@@ -893,7 +816,6 @@ def read_records(path):
             if isinstance(obj, list):
                 records = [x for x in obj if isinstance(x, dict)]
             elif isinstance(obj, dict):
-                # Common AlpacaEval style: either a list under a key or one dict.
                 for v in obj.values():
                     if isinstance(v, list) and v and isinstance(v[0], dict):
                         records.extend(v)
@@ -1123,8 +1045,6 @@ save_outputs () {
   copy_if_exists "$GSM8K_PREDS" "$out_dir/preds/gsm8k_preds.jsonl"
   copy_if_exists "$HUMANEVAL_SAMPLES" "$out_dir/preds/humaneval_samples.jsonl"
   copy_if_exists "$IFEVAL_RESPONSES" "$out_dir/preds/ifeval_responses.jsonl"
-  copy_if_exists "$ALPACAEVAL_OUTPUTS" "$out_dir/preds/alpacaeval_outputs.json"
-  copy_if_exists "$MMLU_PRO_PREDS" "$out_dir/preds/mmlu_pro_preds.jsonl"
 
   {
     echo "combo_tag=$combo_tag"
@@ -1136,13 +1056,11 @@ save_outputs () {
     echo "GEN_BATCH_SIZE=$GEN_BATCH_SIZE"
     echo "GEN_MAX_INPUT_LENGTH=$GEN_MAX_INPUT_LENGTH"
     echo "GEN_MAX_NEW_TOKENS=$GEN_MAX_NEW_TOKENS"
-    echo "MMLU_PRO_MAX_NEW_TOKENS=$MMLU_PRO_MAX_NEW_TOKENS"
     echo "GEN_SCRIPT=$GEN_SCRIPT"
     echo "MAX_PIECE_TOKENS=$MAX_PIECE_TOKENS"
     echo "FORCE_PIECE_LEN=$FORCE_PIECE_LEN"
     echo "BASELINE_FORCE_PIECE_LEN=$BASELINE_FORCE_PIECE_LEN"
     echo "GEN_LIMIT=$GEN_LIMIT"
-    echo "MMLU_PRO_EVAL_MODE=$MMLU_PRO_EVAL_MODE"
     echo "TASKS=$TASKS_CLEAN"
   } > "$out_dir/metadata.env"
 
@@ -1171,13 +1089,11 @@ echo "RUN_EVAL=$RUN_EVAL"
 echo "GEN_SCRIPT=$GEN_SCRIPT"
 echo "GEN_BATCH_SIZE=$GEN_BATCH_SIZE"
 echo "GEN_MAX_NEW_TOKENS=$GEN_MAX_NEW_TOKENS"
-echo "MMLU_PRO_MAX_NEW_TOKENS=$MMLU_PRO_MAX_NEW_TOKENS"
 echo "MAX_PIECE_TOKENS=$MAX_PIECE_TOKENS"
 echo "FORCE_PIECE_LEN=$FORCE_PIECE_LEN"
 echo "BASELINE_FORCE_PIECE_LEN=$BASELINE_FORCE_PIECE_LEN"
 echo "RUN_BASELINES=$RUN_BASELINES"
 echo "GEN_LIMIT=$GEN_LIMIT"
-echo "MMLU_PRO_EVAL_MODE=$MMLU_PRO_EVAL_MODE"
 echo "VLLM_MAX_MODEL_LEN=$VLLM_MAX_MODEL_LEN"
 echo "VLLM_MAX_NUM_SEQS=$VLLM_MAX_NUM_SEQS"
 echo "VLLM_MAX_NUM_BATCHED_TOKENS=$VLLM_MAX_NUM_BATCHED_TOKENS"
@@ -1212,7 +1128,6 @@ for combo in "${COMBOS[@]}"; do
   combo_ckpt_list="$OUT_ROOT/${combo_tag}/ckpt_list.txt"
   combo_wide_tsv="$OUT_ROOT/${combo_tag}/summary_wide.tsv"
 
-  echo -e "checkpoint_name\tmetric\tgsm8k\thumaneval\tifeval\talpacaeval\tmmlu_pro" > "$combo_wide_tsv"
 
   select_ckpts_for_eval "$ckpt_dir" | tee "$combo_ckpt_list"
 
