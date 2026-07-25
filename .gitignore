@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.py[cod]
+logs/
+outputs/
+bench_data/**/preds*.jsonl
+bench_data/**/responses*.jsonl
+bench_data/**/samples*.jsonl
+bench_data/**/out/
+model/**/*.pt
+!model/**/*.part
+
