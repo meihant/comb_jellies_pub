@@ -2,10 +2,10 @@
 # -*- coding: utf-8 -*-
 
 """
-Generate benchmark predictions with the Big Router Span-Level V2 policy.
+Generate benchmark predictions with the Span-Level Router policy.
 
-This version keeps the old generate_preds CLI, but loads the V2 conditional
-span-length policy from big_router_span_level_v2.py:
+The entry point loads the conditional span-length policy from
+`router_policy.py`:
 
   - IncrementalRouterPolicy.forward_from_features returns:
       model_logits [N,2], length_logits [N,2,L], value
@@ -39,7 +39,7 @@ import torch
 from tqdm import tqdm
 from transformers import AutoTokenizer
 
-import big_router_span_level_v2 as cj
+import router_policy as cj
 
 
 # ===========================
@@ -212,7 +212,7 @@ def load_policy_state_and_infer_shapes(router_ckpt: str):
         length_rows = int(filtered["length_head.weight"].shape[0])
         if length_rows % 2 != 0:
             raise RuntimeError(
-                f"V2 conditional length_head must have 2*L rows, got {length_rows}"
+                f"conditional length_head must have 2*L rows, got {length_rows}"
             )
         ckpt_max_piece_tokens = length_rows // 2
 
@@ -535,7 +535,7 @@ def select_piece_lens(
 
     if length_logits.ndim != 3 or int(length_logits.shape[1]) != 2:
         raise RuntimeError(
-            f"Expected V2 length_logits [batch,2,L], got {tuple(length_logits.shape)}"
+            f"Expected length_logits [batch,2,L], got {tuple(length_logits.shape)}"
         )
 
     batch_ids = torch.arange(length_logits.shape[0], device=head_device)
@@ -965,7 +965,7 @@ def main():
         "--router_ckpt",
         type=str,
         required=True,
-        help="Path to router checkpoint, e.g. tulu_checkpoint_incremental/grpo_switch_policy_200.pt",
+        help="Path to a router checkpoint, for example model/router_checkpoint.pt.",
     )
     parser.add_argument(
         "--task",

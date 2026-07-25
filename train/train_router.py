@@ -4,7 +4,7 @@
 """
 Comb Jelly training with a multi-GPU local incremental router.
 
-V2 objective and policy:
+Objective and policy:
   - Quality advantage is computed only from query-wise normalized RM scores.
   - LLM token usage is a separate differentiable expected-ratio loss.
   - Span length is conditional on the selected model: P(length | model, state).
@@ -316,7 +316,7 @@ class Config:
 
     w_quality: float = env_float("W_QUALITY", 1.0)
     lambda_llm_cost: float = env_float("LAMBDA_LLM_COST", 0.8)
-    # global: ratio of sums over all rollouts in one micro-batch (legacy V2).
+    # global: ratio of sums over all rollouts in one micro-batch (global).
     # per_rollout: each rollout has its own ratio with the whole expected-total
     # denominator stop-grad'ed, then all rollout ratios are averaged equally.
     cost_aggregation_mode: str = os.getenv(
@@ -346,9 +346,8 @@ class Config:
     if not save_pt:
         save_pt = (
             f"tulu_checkpoint_incremental_qwen0.6_8B_"
-            f"lambda{lambda_llm_cost:g}/big_router_span_level_v2.pt"
+            f"lambda{lambda_llm_cost:g}/router_checkpoint.pt"
         )
-    #save_pt: str = os.getenv("SAVE_PT", "tulu_checkpoint_incremental_qwen0.6_8B_0.8_0.0/grpo_switch_policy.pt")
     save_every: int = env_int("SAVE_EVERY", 10)
 
     log_interval: int = env_int("LOG_INTERVAL", 1)
@@ -1493,7 +1492,7 @@ def grpo_micro_step(
         switches = switches * alive_group[:, :, 1:]
         switch_ratio = switches.sum(dim=2) / denom_tokens
 
-        # V2: quality advantage is derived only from query-normalized RM quality.
+        # Quality advantage is derived only from query-normalized RM quality.
         # LLM usage is optimized by a separate differentiable cost loss below.
         quality_term = cfg.w_quality * quality_score
         adv = quality_term
@@ -1560,7 +1559,7 @@ def grpo_micro_step(
     expected_llm_tokens_masked = expected_llm_tokens * decision_group
     expected_all_tokens_masked = expected_all_tokens * decision_group
 
-    # Legacy V2 objective: token-weighted ratio over the whole micro-batch.
+    # Legacy objective: token-weighted ratio over the whole micro-batch.
     global_expected_llm_ratio = (
         expected_llm_tokens_masked.sum()
         / expected_all_tokens_masked.sum().clamp_min(1.0)
@@ -1875,7 +1874,7 @@ def main():
     Returns:
         The value produced by this function, or ``None`` for side-effect-only operations.
     """
-    print("=== Big Router Span-Level V2 training start ===")
+    print("=== Span-Level Router training start ===")
     cfg = Config()
     seed_everything(cfg.seed)
     print(f"SEED={cfg.seed}")

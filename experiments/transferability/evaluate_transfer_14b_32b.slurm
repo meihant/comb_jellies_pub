@@ -1,5 +1,5 @@
 #!/bin/bash -l
-#SBATCH --job-name=cj_transfer_v1_150
+#SBATCH --job-name=cj_transfer_step_150
 #SBATCH --nodes=1
 #SBATCH --gpus=4
 #SBATCH --cpus-per-task=16
@@ -14,17 +14,17 @@ set -euo pipefail
 # Zero-shot router transfer: the router was trained with Qwen3-0.6B--8B,
 # and is evaluated unchanged after replacing only the target LLM.
 WORKDIR=.
-CKPT=$WORKDIR/model/qwen3-0.6b-to-8b-step150-v1/grpo_switch_len_policy_150.pt
+CKPT=$WORKDIR/model/qwen3-0.6b-to-8b-step-150/router_checkpoint_step_150.pt
 SLM=Qwen/Qwen3-0.6B
 
 case "${SLURM_ARRAY_TASK_ID}" in
   0)
-    TAG=qwen06_qwen14B_transfer_v1_step150
+    TAG=qwen06_qwen14B_transfer_step_150
     LLM=Qwen/Qwen3-14B
     LLM_TP=1
     ;;
   1)
-    TAG=qwen06_qwen32B_transfer_v1_step150
+    TAG=qwen06_qwen32B_transfer_step_150
     LLM=Qwen/Qwen3-32B
     LLM_TP=2
     # vLLM 0.12.0's TP=2 TRITON_ATTN path crashes on GH200 with an illegal
@@ -41,10 +41,10 @@ case "${SLURM_ARRAY_TASK_ID}" in
 esac
 
 export WORKDIR
-export SINGLE_COMBO_SPEC="${TAG}|$WORKDIR/model/qwen3-0.6b-to-8b-step150-v1|${SLM}|${LLM}|${LLM_TP}|1"
+export SINGLE_COMBO_SPEC="${TAG}|$WORKDIR/model/qwen3-0.6b-to-8b-step-150|${SLM}|${LLM}|${LLM_TP}|1"
 export CKPT_MODE=path
 export CKPT_PATH="$CKPT"
-export OUT_ROOT="${OUT_ROOT:-$WORKDIR/transfer_eval_v1_step150/${TAG}}"
+export OUT_ROOT="${OUT_ROOT:-$WORKDIR/transfer_evaluation_step_150/${TAG}}"
 export TASKS="${TASKS:-gsm8k,humaneval,ifeval}"
 export RUN_BASELINES=1
 export RUN_DOWNLOAD=0
@@ -59,4 +59,4 @@ export VLLM_ATTENTION_BACKEND="${VLLM_ATTENTION_BACKEND:-TRITON_ATTN}"
 export VLLM_ENFORCE_EAGER="${VLLM_ENFORCE_EAGER:-0}"
 
 cd "$WORKDIR"
-bash experiments/zero-shot-transferability/run_transfer_evaluation.slurm
+bash experiments/transferability/evaluate_transfer_checkpoints.slurm

@@ -1,5 +1,5 @@
 #!/bin/bash -l
-#SBATCH --job-name=big_router_span_v2
+#SBATCH --job-name=router_training
 #SBATCH --nodes=2
 #SBATCH --gpus-per-node=4
 #SBATCH --cpus-per-task=24
@@ -220,13 +220,13 @@ echo "All servers are healthy."
 # ---------- span-length router training config ----------
 # MAX_NEW_TOKENS is still the total generation budget.
 # MAX_PIECE_TOKENS is the max span length per router decision, sampled in [1, MAX_PIECE_TOKENS].
-export TRAIN_SCRIPT="${TRAIN_SCRIPT:-train/router_train_v2.py}"
+export TRAIN_SCRIPT="${TRAIN_SCRIPT:-train/train_router.py}"
 export MAX_NEW_TOKENS="${MAX_NEW_TOKENS:-512}"
 export MAX_PIECE_TOKENS="${MAX_PIECE_TOKENS:-5}"
 export TRAIN_QUESTIONS_PATH="${TRAIN_QUESTIONS_PATH:-train/corpus/train_queries.txt}"
 
 # Use a separate checkpoint path so the new length-head model does not overwrite old 1-token router checkpoints.
-export SAVE_PT="${SAVE_PT:-model/qwen3-0.6b-to-8b-step150-v1/big_router_span_level_v2.pt}"
+export SAVE_PT="${SAVE_PT:-model/qwen3-0.6b-to-8b-step-150/router_checkpoint.pt}"
 export LAMBDA_LLM_COST="${LAMBDA_LLM_COST:-0.01}"
 export COST_AGGREGATION_MODE="${COST_AGGREGATION_MODE:-global}"
 export TARGET_COST_QUALITY_GRAD_RATIO="${TARGET_COST_QUALITY_GRAD_RATIO:-0.5}"
@@ -238,10 +238,10 @@ export LR="${LR:-3e-5}"
 export SEED="${SEED:-42}"
 export PYTHONHASHSEED="$SEED"
 
-# Optional warm start from an old 1-token router checkpoint.
-# The shared router head/usage embedding will load; the new length_head will be randomly initialized.
+# Optional warm start. The shared router head and usage embedding are loaded;
+# the span-length head is initialized when it is absent from the checkpoint.
 # export START_FROM_CHECKPOINT=1
-# export LOAD_PT="tulu_checkpoint_incremental_gemma1_27B/grpo_switch_policy.pt"
+# export LOAD_PT="model/router_checkpoint.pt"
 
 echo "TRAIN_SCRIPT=$TRAIN_SCRIPT"
 echo "MAX_NEW_TOKENS=$MAX_NEW_TOKENS"

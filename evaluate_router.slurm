@@ -1,5 +1,5 @@
 #!/bin/bash -l
-#SBATCH --job-name=router_eval_v2
+#SBATCH --job-name=router_evaluation
 #SBATCH --nodes=1
 #SBATCH --gpus=4
 #SBATCH --cpus-per-task=16
@@ -18,7 +18,7 @@ export PYTORCH_CUDA_ALLOC_CONF="${PYTORCH_CUDA_ALLOC_CONF:-expandable_segments:T
 # ============================================================
 # RUN_DOWNLOAD=1  -> run setup_bench.sh only; no vLLM server
 # RUN_SANITY=1    -> start vLLM servers, then run sanity_test_router.py
-# RUN_GENERATE=1  -> start vLLM servers, then run the V2 prediction script
+# RUN_GENERATE=1  -> start vLLM servers, then run the prediction script
 # RUN_EVAL=1      -> run run_scores.sh only; no vLLM server needed
 #
 # TASKS choices:
@@ -55,7 +55,7 @@ unset _t _TASK_CHECK_ARRAY
 # Generation / sanity settings
 export GEN_SCRIPT="${GEN_SCRIPT:-generate_predictions.py}"
 export FORCE_ACTION="${FORCE_ACTION:-router}"   # router / slm / llm
-export ROUTER_CKPT="${ROUTER_CKPT:-model/qwen3-0.6b-to-8b-step150-v1/grpo_switch_len_policy_150.pt}"
+export ROUTER_CKPT="${ROUTER_CKPT:-model/qwen3-0.6b-to-8b-step-150/router_checkpoint_step_150.pt}"
 export GEN_BATCH_SIZE="${GEN_BATCH_SIZE:-512}"
 export GEN_MAX_INPUT_LENGTH="${GEN_MAX_INPUT_LENGTH:--1}"
 
@@ -93,7 +93,7 @@ export INNER_LOG_INTERVAL="${INNER_LOG_INTERVAL:-20}"
 # So for prediction/sanity, ROUTER_DEVICES should usually be empty or 0.
 export PRED_ROUTER_DEVICES="${PRED_ROUTER_DEVICES:-}"
 
-# Router settings used by the V2 prediction/training module.
+# Router settings used by the prediction/training module.
 export ROUTER_NUM_LAYERS="${ROUTER_NUM_LAYERS:--1}"
 export ROUTER_PREFILL_MAX_LEN="${ROUTER_PREFILL_MAX_LEN:--1}"
 export ROUTER_COMPACT_QUERY_TOKENS="${ROUTER_COMPACT_QUERY_TOKENS:--1}"
@@ -101,7 +101,7 @@ export ROUTER_COMPACT_ANSWER_TOKENS="${ROUTER_COMPACT_ANSWER_TOKENS:--1}"
 export ROUTER_MAX_PROMPT_LEN="${ROUTER_MAX_PROMPT_LEN:--1}"
 
 # Reward server is only needed for sanity check in this script.
-# generate_preds_ours.py does not use RM.
+# Prediction generation does not use the reward model.
 if [[ -z "${START_RM:-}" ]]; then
   if [[ "$RUN_SANITY" == "1" ]]; then
     export START_RM=1

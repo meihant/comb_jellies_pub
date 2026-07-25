@@ -86,7 +86,7 @@ run_vllm () {
 # ============================================================
 
 COMBOS=(
-  "qwen06_qwen8B|model/qwen3-0.6b-to-8b-step150-v1|Qwen/Qwen3-0.6B|Qwen/Qwen3-8B|1|1"
+  "qwen06_qwen8B|model/qwen3-0.6b-to-8b-step-150|Qwen/Qwen3-0.6B|Qwen/Qwen3-8B|1|1"
   #"qwen06_qwen8B|tulu_checkpoint_span_len_qwen0.6_8B_0.1_0.0|Qwen/Qwen3-0.6B|Qwen/Qwen3-8B|1|1"
   #"qwen06_qwen8B|tulu_checkpoint_incremental_qwen0.6_8B_0.2_0.0|Qwen/Qwen3-0.6B|Qwen/Qwen3-8B|1|1"
   #"qwen06_qwen8B|tulu_checkpoint_incremental_qwen0.6_8B_0.4_0|Qwen/Qwen3-0.6B|Qwen/Qwen3-8B|1|1"
@@ -121,7 +121,7 @@ export RM_BASE_URL="http://127.0.0.1:${RM_PORT}/score"
 # Generation settings, aligned with run_ours_full_eval_span_level.slurm
 # ============================================================
 
-export GEN_SCRIPT="${GEN_SCRIPT:-generate_preds_ours_span_level.py}"
+export GEN_SCRIPT="${GEN_SCRIPT:-generate_predictions.py}"
 export GEN_BATCH_SIZE="${GEN_BATCH_SIZE:-512}"
 export GEN_MAX_INPUT_LENGTH="${GEN_MAX_INPUT_LENGTH:--1}"
 
@@ -150,7 +150,7 @@ fi
 # only one GPU is visible as cuda:0, so this should usually be empty or 0.
 export PRED_ROUTER_DEVICES="${PRED_ROUTER_DEVICES:-}"
 
-# Router settings used by generate_preds_ours_span_level.py / comb_jelly_span_level imports.
+# Router settings shared with the public prediction entry point.
 export ROUTER_NUM_LAYERS="${ROUTER_NUM_LAYERS:--1}"
 export ROUTER_PREFILL_MAX_LEN="${ROUTER_PREFILL_MAX_LEN:--1}"
 export ROUTER_COMPACT_QUERY_TOKENS="${ROUTER_COMPACT_QUERY_TOKENS:--1}"
@@ -500,7 +500,7 @@ find_ckpts_in_dir () {
     return 0
   fi
   # Evaluate numbered training checkpoints only. This excludes the unnumbered
-  # final alias such as grpo_switch_len_policy.pt, avoiding duplicate evals.
+  # Ignore an unnumbered final alias to avoid evaluating one checkpoint twice.
   find "$ckpt_dir" -maxdepth 1 -type f -name "*.pt" \
     | awk '/_[0-9]+\.pt$/ {print}' \
     | sort -V

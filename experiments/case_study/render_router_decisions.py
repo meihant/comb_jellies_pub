@@ -244,7 +244,7 @@ def main():
     parser.add_argument("--tokenizer", required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--count", type=int, default=6)
-    parser.add_argument("--checkpoint", default="big_router_span_level_v2_30.pt")
+    parser.add_argument("--checkpoint", default="router_checkpoint_step_30.pt")
     args = parser.parse_args()
 
     records = load_records(args.input)
