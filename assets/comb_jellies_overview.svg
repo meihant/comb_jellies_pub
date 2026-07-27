@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="520" viewBox="0 0 1200 520" role="img" aria-labelledby="title desc">
+  <title id="title">Comb-Jellies span-level routing overview</title>
+  <desc id="desc">A router observes the prompt and partial answer, then selects a small or large language model and a generation span length.</desc>
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f7f5ff"/>
+      <stop offset="1" stop-color="#eef8ff"/>
+    </linearGradient>
+    <linearGradient id="router" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8b5cf6"/>
+      <stop offset="1" stop-color="#5b7cfa"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#24324a" flood-opacity=".14"/>
+    </filter>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 Z" fill="#667085"/>
+    </marker>
+  </defs>
+
+  <rect width="1200" height="520" rx="28" fill="url(#background)"/>
+  <text x="600" y="55" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="28" font-weight="700" fill="#1f2937">Adaptive generation, one span at a time</text>
+  <text x="600" y="86" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="16" fill="#667085">The router jointly selects the model and the number of tokens to generate next.</text>
+
+  <g filter="url(#shadow)">
+    <rect x="55" y="185" width="250" height="150" rx="22" fill="#ffffff"/>
+    <circle cx="95" cy="225" r="17" fill="#e9e5ff"/>
+    <path d="M87 225h16M95 217v16" stroke="#6d5ce7" stroke-width="3" stroke-linecap="round"/>
+    <text x="125" y="232" font-family="Inter,Arial,sans-serif" font-size="20" font-weight="700" fill="#27364b">Generation state</text>
+    <text x="82" y="274" font-family="Inter,Arial,sans-serif" font-size="16" fill="#667085">Prompt</text>
+    <text x="82" y="302" font-family="Inter,Arial,sans-serif" font-size="16" fill="#667085">+ partial answer</text>
+  </g>
+
+  <path d="M305 260 C345 260, 365 260, 405 260" fill="none" stroke="#667085" stroke-width="3" marker-end="url(#arrow)"/>
+
+  <g filter="url(#shadow)">
+    <path d="M430 188 C430 148, 475 126, 520 142 C552 112, 620 125, 624 170 C664 180, 677 230, 648 260 C677 296, 654 345, 611 346 C588 384, 526 382, 505 347 C457 360, 417 326, 430 284 C394 260, 398 211, 430 188 Z" fill="url(#router)"/>
+    <circle cx="493" cy="239" r="8" fill="#ffffff"/>
+    <circle cx="565" cy="239" r="8" fill="#ffffff"/>
+    <path d="M490 279 C510 299, 548 299, 570 279" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round"/>
+    <text x="533" y="205" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="23" font-weight="700" fill="#ffffff">Router</text>
+    <path d="M470 347 C465 376, 471 396, 489 408" fill="none" stroke="#705ee9" stroke-width="9" stroke-linecap="round"/>
+    <path d="M530 368 C526 398, 536 414, 553 423" fill="none" stroke="#705ee9" stroke-width="9" stroke-linecap="round"/>
+    <path d="M592 349 C592 377, 603 392, 620 400" fill="none" stroke="#705ee9" stroke-width="9" stroke-linecap="round"/>
+  </g>
+
+  <g font-family="Inter,Arial,sans-serif">
+    <rect x="405" y="105" width="125" height="36" rx="18" fill="#ffffff" stroke="#d8d2ff"/>
+    <text x="468" y="129" text-anchor="middle" font-size="14" font-weight="600" fill="#5f50c8">SLM or LLM?</text>
+    <rect x="548" y="105" width="125" height="36" rx="18" fill="#ffffff" stroke="#d8d2ff"/>
+    <text x="611" y="129" text-anchor="middle" font-size="14" font-weight="600" fill="#5f50c8">1…K tokens?</text>
+  </g>
+
+  <path d="M660 220 C710 190, 735 180, 780 180" fill="none" stroke="#667085" stroke-width="3" marker-end="url(#arrow)"/>
+  <path d="M660 300 C710 330, 735 340, 780 340" fill="none" stroke="#667085" stroke-width="3" marker-end="url(#arrow)"/>
+
+  <g filter="url(#shadow)">
+    <rect x="790" y="115" width="350" height="130" rx="22" fill="#ffffff"/>
+    <rect x="790" y="115" width="12" height="130" rx="6" fill="#32b67a"/>
+    <text x="830" y="158" font-family="Inter,Arial,sans-serif" font-size="22" font-weight="700" fill="#27364b">Small Language Model</text>
+    <text x="830" y="191" font-family="Inter,Arial,sans-serif" font-size="16" fill="#667085">Fast generation for easier spans</text>
+    <rect x="830" y="208" width="92" height="24" rx="12" fill="#e8f8f0"/>
+    <text x="876" y="225" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="12" font-weight="600" fill="#22865a">efficient</text>
+  </g>
+
+  <g filter="url(#shadow)">
+    <rect x="790" y="275" width="350" height="130" rx="22" fill="#ffffff"/>
+    <rect x="790" y="275" width="12" height="130" rx="6" fill="#ff9f43"/>
+    <text x="830" y="318" font-family="Inter,Arial,sans-serif" font-size="22" font-weight="700" fill="#27364b">Large Language Model</text>
+    <text x="830" y="351" font-family="Inter,Arial,sans-serif" font-size="16" fill="#667085">Extra capacity for difficult spans</text>
+    <rect x="830" y="368" width="92" height="24" rx="12" fill="#fff1e3"/>
+    <text x="876" y="385" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="12" font-weight="600" fill="#c46b1c">capable</text>
+  </g>
+
+  <path d="M965 245 L965 275" fill="none" stroke="#c5cad3" stroke-width="2" stroke-dasharray="6 6"/>
+  <path d="M790 425 C650 485, 320 475, 185 352" fill="none" stroke="#8b94a5" stroke-width="2.5" stroke-dasharray="8 7" marker-end="url(#arrow)"/>
+  <text x="585" y="480" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="14" fill="#667085">append the generated span and route again</text>
+</svg>
