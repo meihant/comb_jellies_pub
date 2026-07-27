@@ -1,53 +1,23 @@
 # Comb-Jellies
 
-Comb-Jellies learns a span-level router that alternates between a small
-language model (SLM) and a large language model (LLM) while generating one
-answer. This release contains the main quality-evaluation pipeline at the
-repository root, the current training and checkpoint-selection code under
-`train/`, the Qwen3-0.6B-to-Qwen3-8B step-150 checkpoint under `model/`,
-and secondary experiments under `experiments/`.
+### Quality-Aware Span-Level Routing Between Small and Large Language Models
 
-## Repository layout
+Comb-Jellies combines a small language model (SLM) and a large language model
+(LLM) within a single response. A learned router selects both **which model
+generates next** and **how many tokens it generates**, allowing the system to
+use the LLM selectively while retaining much of the SLM's efficiency.
 
-```text
-.
-├── router_policy.py                   # Span-level routing policy
-├── generate_predictions.py           # Main benchmark inference entry point
-├── evaluate_router.slurm              # Main quality evaluation launcher
-├── setup_bench.sh / run_scores.sh     # Benchmark setup and scoring
-├── bench_data/                        # Benchmark prompts/gold data and evaluators
-├── model/                             # Published router checkpoint
-├── train/
-│   ├── train_router.py                 # Router training implementation
-│   ├── launch_training.slurm           # Two-node service/training launcher
-│   ├── checkpoint_selection/           # Checkpoint evaluation and selection
-│   └── corpus/                        # Corpus preprocessing and released queries
-└── experiments/
-    ├── baselines/
-    ├── transferability/
-    └── case_study/
-```
+This repository provides:
 
-## GPU requirements
+- span-level router inference with OpenAI-compatible vLLM servers;
+- the router checkpoint for Qwen3-0.6B and Qwen3-8B;
+- quality evaluation on GSM8K, HumanEval, and IFEval;
+- router training and checkpoint-selection code;
+- baseline, transferability, and case-study experiments.
 
-The provided launchers reproduce the resource layout used by the code. GPU
-memory is the binding constraint; CPU and RAM values can be reduced after
-profiling on another system.
+## Quick Start
 
-| Workflow | GPUs | Recommended GPU memory | Layout |
-|---|---:|---:|---|
-| Main 0.6B/8B quality evaluation | 4 | at least 40 GB each | GPU 0: 8B vLLM, GPU 1: 0.6B vLLM, GPU 2: optional reward/judge, GPU 3: router client |
-| Checkpoint selection | 4 | at least 40 GB each | same as main evaluation |
-| Router training | 8 across 2 nodes | at least 80 GB each recommended | node 1: 2 GPUs for 8B vLLM, 1 for 0.6B vLLM, 1 for reward model; node 2: 4 router GPUs |
-| Qwen3-14B transfer | 4 | at least 40 GB each | one GPU for 14B when it fits, one for 0.6B, one router client, one spare/judge |
-| Qwen3-32B transfer | 4 | at least 80 GB each | two-way tensor parallel for 32B, one for 0.6B, one router client |
-| Qwen3-235B-A22B transfer | cluster dependent | 80 GB-class GPUs | set tensor parallelism according to the local serving stack |
-
-Training uses a two-node Slurm job because model serving and router
-optimization run concurrently. The main evaluation does not require the
-reward model unless reward-based sanity checks are enabled.
-
-## Installation
+### 1. Install the environment
 
 Python 3.11 and a recent CUDA/PyTorch stack are recommended.
 
@@ -58,62 +28,136 @@ python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 ```
 
-The Slurm launchers use Apptainer for vLLM by default. Set `IMG_VLLM` to a
-vLLM OpenAI-compatible image available on your system. If vLLM is installed
-directly, replace the small `apptainer exec` wrapper in the launcher with the
-same `python -m vllm.entrypoints.openai.api_server` command.
+The provided launchers run vLLM inside Apptainer. Set `IMG_VLLM` to a local
+vLLM OpenAI-compatible image:
 
-## Models
+```bash
+export IMG_VLLM=/path/to/vllm-openai.sif
+```
 
-Download or allow Hugging Face to cache these models:
+If vLLM is installed directly, use the same
+`python -m vllm.entrypoints.openai.api_server` commands without the
+`apptainer exec` wrapper.
+
+### 2. Download the base models
+
+The main configuration uses:
 
 ```bash
 huggingface-cli download Qwen/Qwen3-0.6B
 huggingface-cli download Qwen/Qwen3-8B
+```
+
+Training additionally requires:
+
+```bash
 huggingface-cli download Skywork/Skywork-Reward-V2-Qwen3-8B
 ```
 
-The reward model is needed for training, not ordinary router inference.
-Override `SLM_MODEL`, `LLM_MODEL`, and `RM_MODEL` with local paths if the
-models are pre-downloaded. Some gated models require `HF_TOKEN`.
+Model IDs can be replaced with local paths through `SLM_MODEL`, `LLM_MODEL`,
+and `RM_MODEL`. Set `HF_TOKEN` when a selected model requires authentication.
 
-Reassemble the published router checkpoint:
+### 3. Reassemble the router checkpoint
+
+The step-150 checkpoint is split into GitHub-compatible parts. Reassemble and
+verify it with:
 
 ```bash
 bash model/qwen3-0.6b-to-8b-step-150/assemble.sh
 ```
 
-The script verifies the checkpoint SHA256 after joining its GitHub-compatible
-parts.
+This creates:
 
-## Main router inference and quality evaluation
+```text
+model/qwen3-0.6b-to-8b-step-150/router_checkpoint_step_150.pt
+```
 
-Prepare benchmark inputs once:
+### 4. Prepare the benchmarks
 
 ```bash
 BENCHMARKS=gsm8k,humaneval,ifeval bash setup_bench.sh
 ```
 
-Run the main experiment:
+### 5. Run the main quality evaluation
 
 ```bash
-export IMG_VLLM=/path/to/vllm-openai.sif
 export SLM_MODEL=Qwen/Qwen3-0.6B
 export LLM_MODEL=Qwen/Qwen3-8B
 export ROUTER_CKPT=model/qwen3-0.6b-to-8b-step-150/router_checkpoint_step_150.pt
 export TASKS=gsm8k,humaneval,ifeval
+
 sbatch evaluate_router.slurm
 ```
 
-`FORCE_ACTION=router` runs Comb-Jellies. Use `FORCE_ACTION=slm` or
-`FORCE_ACTION=llm` for controlled pure-model comparisons. Generated answers,
-scores, LLM-token ratios, switch ratios, and requested span lengths are saved
-under the configured output directory.
+Use `FORCE_ACTION` to select the evaluated system:
 
-## Training
+```bash
+export FORCE_ACTION=router  # Comb-Jellies
+export FORCE_ACTION=slm     # SLM-only baseline
+export FORCE_ACTION=llm     # LLM-only baseline
+```
 
-The released training query file is
-`train/corpus/train_queries.txt`. See `train/corpus/README.md` to rebuild it.
+## How It Works
+
+Comb-Jellies separates routing from text generation:
+
+1. The SLM and LLM are served independently through OpenAI-compatible vLLM
+   completion endpoints.
+2. The router backbone runs locally with Hugging Face Transformers and
+   incrementally tracks the current prompt and partial answer.
+3. At each routing step, the policy predicts:
+   - a model action: SLM or LLM;
+   - a conditional span length from `1` to `MAX_PIECE_TOKENS`.
+4. The selected vLLM server generates that span.
+5. The generated span updates the router state, and routing continues until
+   the response ends or reaches the token budget.
+
+During evaluation, the router is frozen and normally uses greedy decisions.
+During training, actions are sampled and optimized using reward-model quality
+scores together with an explicit LLM-token usage objective.
+
+## Quality Evaluation
+
+The public quality pipeline supports:
+
+| Benchmark | Capability | Metric |
+|---|---|---|
+| GSM8K | Mathematical reasoning | Exact-match accuracy |
+| HumanEval | Code generation | Pass@1 |
+| IFEval | Instruction following | Strict/loose constraint accuracy |
+
+The main entry point is `evaluate_router.slurm`. It starts:
+
+- one vLLM server for the LLM;
+- one vLLM server for the SLM;
+- the local router inference client;
+- an optional reward service only when reward-based sanity checks are enabled.
+
+Generated responses are written under `bench_data/`. `run_scores.sh` invokes
+the task-specific evaluators and writes summaries under `bench_data/results/`.
+
+Useful evaluation variables:
+
+| Variable | Default | Description |
+|---|---|---|
+| `TASKS` | `gsm8k,humaneval,ifeval` | Benchmarks to run |
+| `ROUTER_CKPT` | included step-150 checkpoint | Router checkpoint path |
+| `FORCE_ACTION` | `router` | `router`, `slm`, or `llm` |
+| `MAX_PIECE_TOKENS` | `5` | Maximum routed span length |
+| `FORCE_PIECE_LEN` | `-1` | `-1` uses the learned span policy |
+| `GEN_BATCH_SIZE` | `512` | Prediction batch size |
+| `GEN_MAX_NEW_TOKENS` | `512` | Per-example generation budget |
+
+## Training the Router
+
+The training corpus and its preprocessing programs are under `train/corpus/`.
+The released query-only corpus is:
+
+```text
+train/corpus/train_queries.txt
+```
+
+Launch the published Qwen3-0.6B/Qwen3-8B configuration with:
 
 ```bash
 export IMG_VLLM=/path/to/vllm-openai.sif
@@ -121,37 +165,139 @@ export SLM_MODEL=Qwen/Qwen3-0.6B
 export LLM_MODEL=Qwen/Qwen3-8B
 export RM_MODEL=Skywork/Skywork-Reward-V2-Qwen3-8B
 export OUTPUT_DIR="$PWD/outputs/router"
+
 sbatch train/train_qwen3_router.slurm
 ```
 
-The launcher starts the three model services and executes
-`train/train_router.py`. Important hyperparameters are exposed as
-environment variables in the launcher, including `LAMBDA_LLM_COST`,
-`MODEL_ENTROPY_COEF`, `LENGTH_ENTROPY_COEF`, `MAX_PIECE_TOKENS`, `LR`,
-`GROUP_SIZE`, `PIPELINE_MICRO_N`, and `UPDATE_MICROS`.
+The launcher starts the SLM, LLM, and reward-model services before executing
+`train/train_router.py`.
 
-To choose a checkpoint with the current evaluator:
+Important training variables:
+
+| Variable | Description |
+|---|---|
+| `PIPELINE_MICRO_N` | Number of queries processed per micro-step |
+| `UPDATE_MICROS` | Gradient-accumulation micro-steps per update |
+| `GROUP_SIZE` | Rollouts sampled for each query |
+| `MAX_PIECE_TOKENS` | Largest action span predicted by the router |
+| `LAMBDA_LLM_COST` | Weight of the LLM-token usage objective |
+| `MODEL_ENTROPY_COEF` | Entropy regularization for model selection |
+| `LENGTH_ENTROPY_COEF` | Entropy regularization for span selection |
+| `GRPO_CLIP_EPS` | Policy clipping range |
+| `GRPO_EPOCHS` | Optimization passes over each rollout batch |
+| `LR` | Router learning rate |
+
+## Selecting a Checkpoint
+
+The checkpoint-selection pipeline evaluates every saved router checkpoint and
+combines task quality with routing statistics:
 
 ```bash
 export WORKDIR="$PWD"
 export IMG_VLLM=/path/to/vllm-openai.sif
 export SINGLE_COMBO_SPEC="qwen06_qwen8b|$PWD/outputs/router|Qwen/Qwen3-0.6B|Qwen/Qwen3-8B|1|1"
 export CKPT_MODE=all
+
 sbatch train/checkpoint_selection/evaluate_checkpoints.slurm
 ```
 
-The evaluator writes wide TSV summaries that combine benchmark quality with
-router usage statistics.
+`CKPT_MODE` accepts:
 
-## Secondary experiments
+- `all`: evaluate every numbered checkpoint;
+- `latest`: evaluate the checkpoint with the largest step number;
+- `path`: evaluate the file specified by `CKPT_PATH`.
 
-- `experiments/baselines/` contains pure-model and speculative-decoding
-  baselines.
-- `experiments/transferability/` evaluates the unchanged step-150
-  router with larger target LLMs.
-- `experiments/case_study/` visualizes token spans and router decisions for
-  qualitative examples.
+The pipeline produces TSV summaries containing benchmark scores, LLM-token
+ratios, switch ratios, and average routed span lengths.
 
-All paths and scheduler-specific choices are configurable. No institution,
-cluster account, private filesystem path, token, or internal endpoint is
-embedded in this release.
+## Additional Experiments
+
+### Baselines
+
+`experiments/baselines/` contains pure-model generation and speculative
+decoding benchmarks.
+
+```bash
+sbatch experiments/baselines/evaluate_baselines.sh
+```
+
+### Zero-shot transferability
+
+`experiments/transferability/` evaluates the unchanged router after replacing
+the target LLM with Qwen3-14B, Qwen3-32B, or Qwen3-235B-A22B.
+
+```bash
+sbatch experiments/transferability/evaluate_transfer_14b_32b.slurm
+sbatch experiments/transferability/evaluate_transfer_235b.slurm
+```
+
+### Case study
+
+`experiments/case_study/render_router_decisions.py` renders routed spans with
+different colors for qualitative analysis.
+
+## GPU Requirements
+
+GPU memory is the primary constraint. CPU and host-memory requests can be
+adjusted for the local cluster.
+
+| Workflow | Recommended resources | Service layout |
+|---|---|---|
+| Main 0.6B/8B evaluation | 4 GPUs, at least 40 GB each | 8B server, 0.6B server, router client, optional service/spare GPU |
+| Checkpoint selection | 4 GPUs, at least 40 GB each | Same as main evaluation |
+| Router training | 8 GPUs across 2 nodes, 80 GB each recommended | Node 1 serves SLM/LLM/reward model; node 2 trains the router |
+| 14B transfer | 4 GPUs, at least 40 GB each | 14B server, 0.6B server, router client, spare GPU |
+| 32B transfer | 4 GPUs, at least 80 GB each | Two-way tensor parallel for 32B, one SLM GPU, one router GPU |
+| 235B-A22B transfer | Hardware dependent | Configure tensor parallelism for the local serving stack |
+
+## Repository Layout
+
+```text
+.
+├── router_policy.py                   # Span-level router policy
+├── generate_predictions.py           # Main inference entry point
+├── evaluate_router.slurm              # Main quality-evaluation launcher
+├── setup_bench.sh                     # Benchmark preparation
+├── run_scores.sh                      # Benchmark scoring
+├── bench_data/                        # Benchmark data and evaluators
+├── model/                             # Published router checkpoint parts
+├── train/
+│   ├── train_router.py                # Router training implementation
+│   ├── launch_training.slurm          # Model services and trainer launcher
+│   ├── train_qwen3_router.slurm       # Published training configuration
+│   ├── checkpoint_selection/          # Checkpoint evaluation pipeline
+│   └── corpus/                        # Corpus and preprocessing programs
+└── experiments/
+    ├── baselines/
+    ├── transferability/
+    └── case_study/
+```
+
+## Troubleshooting
+
+### A model server does not become healthy
+
+Check the corresponding log under `logs/`, confirm that the requested model
+fits in GPU memory, and reduce `VLLM_MAX_NUM_SEQS` or
+`VLLM_MAX_NUM_BATCHED_TOKENS` when necessary.
+
+### The router checkpoint cannot be loaded
+
+Confirm that:
+
+- all four checkpoint parts were downloaded;
+- `assemble.sh` completed its SHA256 check;
+- `MAX_PIECE_TOKENS` matches the checkpoint's span-length head;
+- the SLM tokenizer matches the model pair used for router training.
+
+### Evaluation runs out of memory
+
+Reduce `GEN_BATCH_SIZE` first. For model-server memory pressure, reduce
+`VLLM_MAX_NUM_SEQS` and `VLLM_MAX_NUM_BATCHED_TOKENS`. For larger LLMs,
+increase tensor parallelism.
+
+## Acknowledgements
+
+This repository uses public model implementations and benchmark evaluators
+from their respective upstream projects. See the included third-party
+licenses for details.
