@@ -559,7 +559,7 @@ run_download_data () {
   local BENCHMARKS
   BENCHMARKS="$(benchmarks_for_setup)"
   echo "BENCHMARKS=$BENCHMARKS"
-  BENCHMARKS="$BENCHMARKS" bash setup_bench.sh bench_data
+  BENCHMARKS="$BENCHMARKS" bash two-engine-eval/setup_bench.sh bench_data
 }
 
 # ============================================================
@@ -651,7 +651,7 @@ run_evaluation_score () {
   RUN_HUMANEVAL="$(flag_for_task humaneval)"
   RUN_IFEVAL="$(flag_for_task ifeval)"
   export RUN_GSM8K RUN_HUMANEVAL RUN_IFEVAL
-  bash "$WORKDIR/run_scores.sh"
+  bash "$WORKDIR/two-engine-eval/run_scores.sh"
 }
 
 # ============================================================

@@ -654,8 +654,7 @@ def generate_batch_with_router(
     try:
         step_id = 0
         while int(alive.sum().item()) > 0:
-            if int(gen_counts.max().item()) >= T:
-                break
+            # Each sample stops independently when it exhausts its token budget.
 
             if inner_log_interval and inner_log_interval > 0 and step_id % inner_log_interval == 0:
                 alive_n = int(alive.sum().item())

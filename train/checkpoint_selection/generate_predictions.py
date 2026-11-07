@@ -30,6 +30,7 @@ import gzip
 import json
 import os
 import re
+import sys
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -39,6 +40,8 @@ import torch
 from tqdm import tqdm
 from transformers import AutoTokenizer
 
+# Resolve the shared evaluation policy independently of the working directory.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "two-engine-eval"))
 import router_policy as cj
 
 
@@ -654,8 +657,7 @@ def generate_batch_with_router(
     try:
         step_id = 0
         while int(alive.sum().item()) > 0:
-            if int(gen_counts.max().item()) >= T:
-                break
+            # Each sample stops independently when it exhausts its token budget.
 
             if inner_log_interval and inner_log_interval > 0 and step_id % inner_log_interval == 0:
                 alive_n = int(alive.sum().item())

@@ -71,10 +71,15 @@ checksum.
 ### 2. Prepare the evaluation data
 
 ```bash
-BENCHMARKS=gsm8k,humaneval,ifeval bash setup_bench.sh
+BENCHMARKS=gsm8k,humaneval,ifeval bash two-engine-eval/setup_bench.sh
 ```
 
 ### 3. Run Comb-Jellies
+
+Run all commands from the repository root. The two-engine evaluation code
+lives in `two-engine-eval/`; shared benchmark data and checkpoints remain in
+`bench_data/` and `model/`. Set `WORKDIR` to the repository root when
+submitting jobs from another directory.
 
 ```bash
 export SLM_MODEL=Qwen/Qwen3-0.6B
@@ -82,14 +87,14 @@ export LLM_MODEL=Qwen/Qwen3-8B
 export ROUTER_CKPT=model/qwen3-0.6b-to-8b-step-150/router_checkpoint_step_150.pt
 export TASKS=gsm8k,humaneval,ifeval
 
-sbatch evaluate_router.slurm
+sbatch two-engine-eval/evaluate_router.slurm
 ```
 
 Pure-model comparisons use the same pipeline:
 
 ```bash
-FORCE_ACTION=slm sbatch evaluate_router.slurm
-FORCE_ACTION=llm sbatch evaluate_router.slurm
+FORCE_ACTION=slm sbatch two-engine-eval/evaluate_router.slurm
+FORCE_ACTION=llm sbatch two-engine-eval/evaluate_router.slurm
 ```
 
 ## 💬 Run Mixed Inference
@@ -105,10 +110,10 @@ prompt → router → {SLM or LLM, span length} → generated span → router �
 The main prediction entry point is:
 
 ```bash
-python generate_predictions.py --help
+python two-engine-eval/generate_predictions.py --help
 ```
 
-For the fully orchestrated multi-GPU workflow, use `evaluate_router.slurm`.
+For the fully orchestrated multi-GPU workflow, use `two-engine-eval/evaluate_router.slurm`.
 The script starts both model servers, loads the router checkpoint, generates
 responses, and invokes the selected benchmark scorers.
 
@@ -123,9 +128,9 @@ responses, and invokes the selected benchmark scorers.
 Run any subset:
 
 ```bash
-TASKS=gsm8k sbatch evaluate_router.slurm
-TASKS=humaneval,ifeval sbatch evaluate_router.slurm
-TASKS=all sbatch evaluate_router.slurm
+TASKS=gsm8k sbatch two-engine-eval/evaluate_router.slurm
+TASKS=humaneval,ifeval sbatch two-engine-eval/evaluate_router.slurm
+TASKS=all sbatch two-engine-eval/evaluate_router.slurm
 ```
 
 Outputs include task scores together with router statistics such as LLM-token
@@ -214,9 +219,12 @@ python experiments/case_study/render_router_decisions.py --help
 
 ```text
 .
-├── router_policy.py              # Span-level routing policy
-├── generate_predictions.py      # Main inference entry point
-├── evaluate_router.slurm         # End-to-end quality evaluation
+├── two-engine-eval/              # Dual-vLLM evaluation pipeline
+│   ├── router_policy.py          # Frozen backbone and routing policy
+│   ├── generate_predictions.py   # Span-level inference entry point
+│   ├── evaluate_router.slurm     # Service startup and evaluation
+│   ├── setup_bench.sh            # Benchmark preparation
+│   └── run_scores.sh             # Benchmark scoring
 ├── model/                        # Pretrained router
 ├── train/
 │   ├── train_router.py

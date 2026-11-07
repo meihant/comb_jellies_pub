@@ -80,7 +80,7 @@ model/qwen3-0.6b-to-8b-step-150/router_checkpoint_step_150.pt
 ### 4. Prepare the benchmarks
 
 ```bash
-BENCHMARKS=gsm8k,humaneval,ifeval bash setup_bench.sh
+BENCHMARKS=gsm8k,humaneval,ifeval bash two-engine-eval/setup_bench.sh
 ```
 
 ### 5. Run the main quality evaluation
@@ -91,7 +91,7 @@ export LLM_MODEL=Qwen/Qwen3-8B
 export ROUTER_CKPT=model/qwen3-0.6b-to-8b-step-150/router_checkpoint_step_150.pt
 export TASKS=gsm8k,humaneval,ifeval
 
-sbatch evaluate_router.slurm
+sbatch two-engine-eval/evaluate_router.slurm
 ```
 
 Use `FORCE_ACTION` to select the evaluated system:
@@ -131,14 +131,14 @@ The public quality pipeline supports:
 | HumanEval | Code generation | Pass@1 |
 | IFEval | Instruction following | Strict/loose constraint accuracy |
 
-The main entry point is `evaluate_router.slurm`. It starts:
+The main entry point is `two-engine-eval/evaluate_router.slurm`. It starts:
 
 - one vLLM server for the LLM;
 - one vLLM server for the SLM;
 - the local router inference client;
 - an optional reward service only when reward-based sanity checks are enabled.
 
-Generated responses are written under `bench_data/`. `run_scores.sh` invokes
+Generated responses are written under `bench_data/`. `two-engine-eval/run_scores.sh` invokes
 the task-specific evaluators and writes summaries under `bench_data/results/`.
 
 Useful evaluation variables:
@@ -259,11 +259,12 @@ adjusted for the local cluster.
 
 ```text
 .
-├── router_policy.py                   # Span-level router policy
-├── generate_predictions.py           # Main inference entry point
-├── evaluate_router.slurm              # Main quality-evaluation launcher
-├── setup_bench.sh                     # Benchmark preparation
-├── run_scores.sh                      # Benchmark scoring
+├── two-engine-eval/              # Dual-vLLM evaluation pipeline
+│   ├── router_policy.py          # Frozen backbone and routing policy
+│   ├── generate_predictions.py   # Span-level inference entry point
+│   ├── evaluate_router.slurm     # Service startup and evaluation
+│   ├── setup_bench.sh            # Benchmark preparation
+│   └── run_scores.sh             # Benchmark scoring
 ├── bench_data/                        # Benchmark data and evaluators
 ├── model/                             # Published router checkpoint parts
 ├── train/
