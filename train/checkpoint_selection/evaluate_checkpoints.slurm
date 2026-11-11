@@ -122,7 +122,7 @@ export RM_BASE_URL="http://127.0.0.1:${RM_PORT}/score"
 # Generation settings, aligned with run_ours_full_eval_span_level.slurm
 # ============================================================
 
-export GEN_SCRIPT="${GEN_SCRIPT:-train/checkpoint_selection/generate_predictions.py}"
+export GEN_SCRIPT="${GEN_SCRIPT:-two-engine-eval/generate_predictions.py}"
 export GEN_BATCH_SIZE="${GEN_BATCH_SIZE:-512}"
 export GEN_MAX_INPUT_LENGTH="${GEN_MAX_INPUT_LENGTH:--1}"
 
