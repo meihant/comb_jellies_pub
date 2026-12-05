@@ -11,13 +11,13 @@
 set -euo pipefail
 
 WORKDIR=.
-CKPT=$WORKDIR/model/qwen3-0.6b-to-8b-step-150/router_checkpoint_step_150.pt
+CKPT=$WORKDIR/model/qwen3-0.6b-to-8b/router_checkpoint_step_150.pt
 SLM=Qwen/Qwen3-0.6B
 LLM=Qwen/Qwen3-235B-A22B
 TAG=qwen06_qwen235B_transfer_step_150
 
 export WORKDIR
-export SINGLE_COMBO_SPEC="${TAG}|$WORKDIR/model/qwen3-0.6b-to-8b-step-150|${SLM}|${LLM}|2|1"
+export SINGLE_COMBO_SPEC="${TAG}|$WORKDIR/model/qwen3-0.6b-to-8b|${SLM}|${LLM}|2|1"
 export CKPT_MODE=path
 export CKPT_PATH="$CKPT"
 export OUT_ROOT="${OUT_ROOT:-$WORKDIR/transfer_eval_step150_235b_three_tasks_20260724}"
@@ -41,4 +41,4 @@ export VLLM_ATTENTION_BACKEND=FLASH_ATTN
 export VLLM_ENFORCE_EAGER=1
 
 cd "$WORKDIR"
-bash experiments/transferability/evaluate_transfer_checkpoints.slurm
+bash archive/experiments/transferability/evaluate_transfer_checkpoints.slurm

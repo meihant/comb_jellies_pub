@@ -10,14 +10,14 @@ to use and how many tokens it should generate** at each step. The router balance
 response quality with large-model token usage.
 
 <p align="center">
-  <img src="assets/comb_jellies_overview.svg" width="100%" alt="Comb-Jellies span-level routing overview"/>
+  <img src="archive/assets/comb_jellies_overview.svg" width="100%" alt="Comb-Jellies span-level routing overview"/>
 </p>
 
 ## 🔗 Pretrained Routers
 
 | Small Language Model | Large Language Model | Router Link |
 |---|---|---|
-| Qwen3-0.6B | Qwen3-8B | [🔗 Link](model/qwen3-0.6b-to-8b-step-150/) |
+| Qwen3-0.6B | Qwen3-8B | [🔗 Link](model/qwen3-0.6b-to-8b/) |
 
 ## 🛠️ Environment Setup
 
@@ -52,7 +52,7 @@ Download the model pair and assemble the pretrained router:
 ```bash
 huggingface-cli download Qwen/Qwen3-0.6B --local-dir outputs/models/Qwen3-0.6B
 huggingface-cli download Qwen/Qwen3-8B --local-dir outputs/models/Qwen3-8B
-bash model/qwen3-0.6b-to-8b-step-150/assemble.sh
+bash model/qwen3-0.6b-to-8b/assemble.sh
 mkdir -p outputs/vllm-dual
 ```
 
@@ -83,7 +83,7 @@ python -m vllm.entrypoints.openai.api_server \
     "large_model": "outputs/models/Qwen3-8B",
     "mode": "lazy",
     "sync_forward_enabled": true,
-    "router_checkpoint": "model/qwen3-0.6b-to-8b-step-150/router_checkpoint_step_150.pt",
+    "router_checkpoint": "model/qwen3-0.6b-to-8b/router_checkpoint_step_150.pt",
     "router_large_threshold": 0.5,
     "trace_path": "outputs/vllm-dual/trace.jsonl"
   }}'
@@ -99,8 +99,8 @@ This demo generates one answer, then calls the fork's existing
 [GSM8K evaluator](https://github.com/sw1666666/vllm-dual-model/blob/479d6ff7ac176f508c5b1fabf4e4b79765874b6d/tests/evals/gsm8k/gsm8k_eval.py)
 on the first 32 test questions, with **up to 512 generated tokens per question**,
 matching `hf_eval` (`--max_new_tokens` / `GEN_MAX_NEW_TOKENS`). The code below is also available as
-[examples/demo_gsm8k.py](examples/demo_gsm8k.py); run it with
-`python examples/demo_gsm8k.py`:
+[demo_gsm8k.py](demo_gsm8k.py); run it with
+`python demo_gsm8k.py`:
 
 ```python
 import json

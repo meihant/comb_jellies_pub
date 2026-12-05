@@ -14,7 +14,7 @@ set -euo pipefail
 # Zero-shot router transfer: the router was trained with Qwen3-0.6B--8B,
 # and is evaluated unchanged after replacing only the target LLM.
 WORKDIR=.
-CKPT=$WORKDIR/model/qwen3-0.6b-to-8b-step-150/router_checkpoint_step_150.pt
+CKPT=$WORKDIR/model/qwen3-0.6b-to-8b/router_checkpoint_step_150.pt
 SLM=Qwen/Qwen3-0.6B
 
 case "${SLURM_ARRAY_TASK_ID}" in
@@ -41,7 +41,7 @@ case "${SLURM_ARRAY_TASK_ID}" in
 esac
 
 export WORKDIR
-export SINGLE_COMBO_SPEC="${TAG}|$WORKDIR/model/qwen3-0.6b-to-8b-step-150|${SLM}|${LLM}|${LLM_TP}|1"
+export SINGLE_COMBO_SPEC="${TAG}|$WORKDIR/model/qwen3-0.6b-to-8b|${SLM}|${LLM}|${LLM_TP}|1"
 export CKPT_MODE=path
 export CKPT_PATH="$CKPT"
 export OUT_ROOT="${OUT_ROOT:-$WORKDIR/transfer_evaluation_step_150/${TAG}}"
@@ -59,4 +59,4 @@ export VLLM_ATTENTION_BACKEND="${VLLM_ATTENTION_BACKEND:-TRITON_ATTN}"
 export VLLM_ENFORCE_EAGER="${VLLM_ENFORCE_EAGER:-0}"
 
 cd "$WORKDIR"
-bash experiments/transferability/evaluate_transfer_checkpoints.slurm
+bash archive/experiments/transferability/evaluate_transfer_checkpoints.slurm

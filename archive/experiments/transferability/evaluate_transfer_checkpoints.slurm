@@ -86,7 +86,7 @@ run_vllm () {
 # ============================================================
 
 COMBOS=(
-  "qwen06_qwen8B|model/qwen3-0.6b-to-8b-step-150|Qwen/Qwen3-0.6B|Qwen/Qwen3-8B|1|1"
+  "qwen06_qwen8B|model/qwen3-0.6b-to-8b|Qwen/Qwen3-0.6B|Qwen/Qwen3-8B|1|1"
   #"qwen06_qwen8B|tulu_checkpoint_span_len_qwen0.6_8B_0.1_0.0|Qwen/Qwen3-0.6B|Qwen/Qwen3-8B|1|1"
   #"qwen06_qwen8B|tulu_checkpoint_incremental_qwen0.6_8B_0.2_0.0|Qwen/Qwen3-0.6B|Qwen/Qwen3-8B|1|1"
   #"qwen06_qwen8B|tulu_checkpoint_incremental_qwen0.6_8B_0.4_0|Qwen/Qwen3-0.6B|Qwen/Qwen3-8B|1|1"

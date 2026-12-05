@@ -55,7 +55,7 @@ unset _t _TASK_CHECK_ARRAY
 # Generation / sanity settings
 export GEN_SCRIPT="${GEN_SCRIPT:-hf_eval/generate_predictions.py}"
 export FORCE_ACTION="${FORCE_ACTION:-router}"   # router / slm / llm
-export ROUTER_CKPT="${ROUTER_CKPT:-model/qwen3-0.6b-to-8b-step-150/router_checkpoint_step_150.pt}"
+export ROUTER_CKPT="${ROUTER_CKPT:-model/qwen3-0.6b-to-8b/router_checkpoint_step_150.pt}"
 export GEN_BATCH_SIZE="${GEN_BATCH_SIZE:-512}"
 export GEN_MAX_INPUT_LENGTH="${GEN_MAX_INPUT_LENGTH:--1}"
 

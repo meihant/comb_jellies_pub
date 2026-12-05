@@ -16,7 +16,7 @@ SCORER_BIN="$REPO_ROOT/hf_eval/run_scores.sh"
 #echo ">>> Starting Inference with Baseline Model"
 MODEL_PATH="${MODEL_PATH:-Qwen/Qwen3-0.6B}"
 MODEL_NAME="$(basename "$MODEL_PATH")"
-"$PYTHON_BIN" "$REPO_ROOT/experiments/baselines/generate_baseline_predictions.py" \
+"$PYTHON_BIN" "$REPO_ROOT/archive/experiments/baselines/generate_baseline_predictions.py" \
   --model_path "$MODEL_PATH" \
   --bench_root "$BENCH_DATA" \
   --task all

@@ -226,7 +226,7 @@ export MAX_PIECE_TOKENS="${MAX_PIECE_TOKENS:-5}"
 export TRAIN_QUESTIONS_PATH="${TRAIN_QUESTIONS_PATH:-train/corpus/train_queries.txt}"
 
 # Use a separate checkpoint path so the new length-head model does not overwrite old 1-token router checkpoints.
-export SAVE_PT="${SAVE_PT:-model/qwen3-0.6b-to-8b-step-150/router_checkpoint.pt}"
+export SAVE_PT="${SAVE_PT:-model/qwen3-0.6b-to-8b/router_checkpoint.pt}"
 export LAMBDA_LLM_COST="${LAMBDA_LLM_COST:-0.01}"
 export COST_AGGREGATION_MODE="${COST_AGGREGATION_MODE:-global}"
 export TARGET_COST_QUALITY_GRAD_RATIO="${TARGET_COST_QUALITY_GRAD_RATIO:-0.5}"

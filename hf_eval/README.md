@@ -23,7 +23,7 @@ export IMG_VLLM=/path/to/vllm-openai.sif
 ```
 
 Run the following commands from the repository root. See
-[Technical Details](../docs/TECHNICAL_DETAILS.md) for GPU requirements and configuration.
+[Technical Details](../archive/docs/TECHNICAL_DETAILS.md) for GPU requirements and configuration.
 
 ## Quick Start
 
@@ -32,7 +32,7 @@ Download the model pair and assemble the pretrained router:
 ```bash
 huggingface-cli download Qwen/Qwen3-0.6B
 huggingface-cli download Qwen/Qwen3-8B
-bash model/qwen3-0.6b-to-8b-step-150/assemble.sh
+bash model/qwen3-0.6b-to-8b/assemble.sh
 ```
 
 Prepare GSM8K and run evaluation:
@@ -57,7 +57,7 @@ export SLM_BASE_URL=http://localhost:8002/v1/completions
 export LLM_BASE_URL=http://localhost:8001/v1/completions
 
 python hf_eval/generate_predictions.py \
-  --router_ckpt model/qwen3-0.6b-to-8b-step-150/router_checkpoint_step_150.pt \
+  --router_ckpt model/qwen3-0.6b-to-8b/router_checkpoint_step_150.pt \
   --task gsm8k
 ```
 
@@ -73,5 +73,5 @@ TASKS=all sbatch hf_eval/evaluate_router.slurm
 ```
 
 Set `FORCE_ACTION=slm` or `FORCE_ACTION=llm` to evaluate a single model.
-See [Experiments](../experiments/README.md) for baselines, transfer evaluation,
+See [Experiments](../archive/experiments/README.md) for baselines, transfer evaluation,
 and routing visualizations.

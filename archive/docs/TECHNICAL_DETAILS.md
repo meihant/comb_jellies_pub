@@ -1,6 +1,6 @@
 # Comb-Jellies Technical Details
 
-[← Back to the main README](../README.md)
+[← Back to the main README](../../README.md)
 
 This document contains the full environment, evaluation, training,
 checkpoint-selection, resource, and troubleshooting reference.
@@ -68,13 +68,13 @@ The pretrained router checkpoint is split into GitHub-compatible parts. Reassemb
 verify it with:
 
 ```bash
-bash model/qwen3-0.6b-to-8b-step-150/assemble.sh
+bash model/qwen3-0.6b-to-8b/assemble.sh
 ```
 
 This creates:
 
 ```text
-model/qwen3-0.6b-to-8b-step-150/router_checkpoint_step_150.pt
+model/qwen3-0.6b-to-8b/router_checkpoint_step_150.pt
 ```
 
 ### 4. Prepare the benchmarks
@@ -88,7 +88,7 @@ BENCHMARKS=gsm8k,humaneval,ifeval bash hf_eval/setup_bench.sh
 ```bash
 export SLM_MODEL=Qwen/Qwen3-0.6B
 export LLM_MODEL=Qwen/Qwen3-8B
-export ROUTER_CKPT=model/qwen3-0.6b-to-8b-step-150/router_checkpoint_step_150.pt
+export ROUTER_CKPT=model/qwen3-0.6b-to-8b/router_checkpoint_step_150.pt
 export TASKS=gsm8k,humaneval,ifeval
 
 sbatch hf_eval/evaluate_router.slurm
@@ -219,26 +219,26 @@ ratios, switch ratios, and average routed span lengths.
 
 ### Baselines
 
-`experiments/baselines/` contains pure-model generation and speculative
+`archive/experiments/baselines/` contains pure-model generation and speculative
 decoding benchmarks.
 
 ```bash
-sbatch experiments/baselines/evaluate_baselines.sh
+sbatch archive/experiments/baselines/evaluate_baselines.sh
 ```
 
 ### Zero-shot transferability
 
-`experiments/transferability/` evaluates the unchanged router after replacing
+`archive/experiments/transferability/` evaluates the unchanged router after replacing
 the target LLM with Qwen3-14B, Qwen3-32B, or Qwen3-235B-A22B.
 
 ```bash
-sbatch experiments/transferability/evaluate_transfer_14b_32b.slurm
-sbatch experiments/transferability/evaluate_transfer_235b.slurm
+sbatch archive/experiments/transferability/evaluate_transfer_14b_32b.slurm
+sbatch archive/experiments/transferability/evaluate_transfer_235b.slurm
 ```
 
 ### Case study
 
-`experiments/case_study/render_router_decisions.py` renders routed spans with
+`archive/experiments/case_study/render_router_decisions.py` renders routed spans with
 different colors for qualitative analysis.
 
 ## GPU Requirements
@@ -273,10 +273,13 @@ adjusted for the local cluster.
 │   ├── train_qwen3_router.slurm       # Published training configuration
 │   ├── checkpoint_selection/          # Checkpoint evaluation pipeline
 │   └── corpus/                        # Corpus and preprocessing programs
-└── experiments/
-    ├── baselines/
-    ├── transferability/
-    └── case_study/
+└── archive/
+    ├── assets/
+    ├── docs/
+    └── experiments/
+        ├── baselines/
+        ├── transferability/
+        └── case_study/
 ```
 
 ## Troubleshooting
