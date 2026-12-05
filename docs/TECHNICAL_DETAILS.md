@@ -64,7 +64,7 @@ and `RM_MODEL`. Set `HF_TOKEN` when a selected model requires authentication.
 
 ### 3. Reassemble the router checkpoint
 
-The step-150 checkpoint is split into GitHub-compatible parts. Reassemble and
+The pretrained router checkpoint is split into GitHub-compatible parts. Reassemble and
 verify it with:
 
 ```bash
@@ -80,7 +80,7 @@ model/qwen3-0.6b-to-8b-step-150/router_checkpoint_step_150.pt
 ### 4. Prepare the benchmarks
 
 ```bash
-BENCHMARKS=gsm8k,humaneval,ifeval bash two-engine-eval/setup_bench.sh
+BENCHMARKS=gsm8k,humaneval,ifeval bash hf_eval/setup_bench.sh
 ```
 
 ### 5. Run the main quality evaluation
@@ -91,7 +91,7 @@ export LLM_MODEL=Qwen/Qwen3-8B
 export ROUTER_CKPT=model/qwen3-0.6b-to-8b-step-150/router_checkpoint_step_150.pt
 export TASKS=gsm8k,humaneval,ifeval
 
-sbatch two-engine-eval/evaluate_router.slurm
+sbatch hf_eval/evaluate_router.slurm
 ```
 
 Use `FORCE_ACTION` to select the evaluated system:
@@ -131,14 +131,14 @@ The public quality pipeline supports:
 | HumanEval | Code generation | Pass@1 |
 | IFEval | Instruction following | Strict/loose constraint accuracy |
 
-The main entry point is `two-engine-eval/evaluate_router.slurm`. It starts:
+The main entry point is `hf_eval/evaluate_router.slurm`. It starts:
 
 - one vLLM server for the LLM;
 - one vLLM server for the SLM;
 - the local router inference client;
 - an optional reward service only when reward-based sanity checks are enabled.
 
-Generated responses are written under `bench_data/`. `two-engine-eval/run_scores.sh` invokes
+Generated responses are written under `bench_data/`. `hf_eval/run_scores.sh` invokes
 the task-specific evaluators and writes summaries under `bench_data/results/`.
 
 Useful evaluation variables:
@@ -146,7 +146,7 @@ Useful evaluation variables:
 | Variable | Default | Description |
 |---|---|---|
 | `TASKS` | `gsm8k,humaneval,ifeval` | Benchmarks to run |
-| `ROUTER_CKPT` | included step-150 checkpoint | Router checkpoint path |
+| `ROUTER_CKPT` | included pretrained checkpoint | Router checkpoint path |
 | `FORCE_ACTION` | `router` | `router`, `slm`, or `llm` |
 | `MAX_PIECE_TOKENS` | `5` | Maximum routed span length |
 | `FORCE_PIECE_LEN` | `-1` | `-1` uses the learned span policy |
@@ -259,7 +259,7 @@ adjusted for the local cluster.
 
 ```text
 .
-├── two-engine-eval/              # Dual-vLLM evaluation pipeline
+├── hf_eval/              # Dual-vLLM evaluation pipeline
 │   ├── router_policy.py          # Frozen backbone and routing policy
 │   ├── generate_predictions.py   # Span-level inference entry point
 │   ├── evaluate_router.slurm     # Service startup and evaluation

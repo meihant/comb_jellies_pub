@@ -10,7 +10,7 @@ set -euo pipefail
 REPO_ROOT="${REPO_ROOT:-${SLURM_SUBMIT_DIR:-$PWD}}"
 PYTHON_BIN="${PYTHON_BIN:-python3}"
 BENCH_DATA="${BENCH_DATA:-$REPO_ROOT/bench_data}"
-SCORER_BIN="$REPO_ROOT/two-engine-eval/run_scores.sh"
+SCORER_BIN="$REPO_ROOT/hf_eval/run_scores.sh"
 
 # 2. Generate benchmark predictions.
 #echo ">>> Starting Inference with Baseline Model"

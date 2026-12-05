@@ -10,3 +10,4 @@ bench_data/**/out/
 model/**/*.pt
 !model/**/*.part
 
+dependencies/

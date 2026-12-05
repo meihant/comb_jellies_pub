@@ -53,7 +53,7 @@ done
 unset _t _TASK_CHECK_ARRAY
 
 # Generation / sanity settings
-export GEN_SCRIPT="${GEN_SCRIPT:-two-engine-eval/generate_predictions.py}"
+export GEN_SCRIPT="${GEN_SCRIPT:-hf_eval/generate_predictions.py}"
 export FORCE_ACTION="${FORCE_ACTION:-router}"   # router / slm / llm
 export ROUTER_CKPT="${ROUTER_CKPT:-model/qwen3-0.6b-to-8b-step-150/router_checkpoint_step_150.pt}"
 export GEN_BATCH_SIZE="${GEN_BATCH_SIZE:-512}"
@@ -376,7 +376,7 @@ run_download_data () {
   BENCHMARKS="$(benchmarks_for_setup)"
 
   echo "BENCHMARKS=$BENCHMARKS"
-  BENCHMARKS="$BENCHMARKS" bash two-engine-eval/setup_bench.sh bench_data
+  BENCHMARKS="$BENCHMARKS" bash hf_eval/setup_bench.sh bench_data
 }
 
 # ============================================================
@@ -558,7 +558,7 @@ run_evaluation_score () {
   RUN_HUMANEVAL="$(flag_for_task humaneval)"
   RUN_IFEVAL="$(flag_for_task ifeval)"
   export RUN_GSM8K RUN_HUMANEVAL RUN_IFEVAL
-  bash "$WORKDIR/two-engine-eval/run_scores.sh"
+  bash "$WORKDIR/hf_eval/run_scores.sh"
 }
 
 # ============================================================

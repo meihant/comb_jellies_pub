@@ -13,79 +13,151 @@ response quality with large-model token usage.
   <img src="assets/comb_jellies_overview.svg" width="100%" alt="Comb-Jellies span-level routing overview"/>
 </p>
 
+## 🔗 Pretrained Routers
+
+| Small Language Model | Large Language Model | Router Link |
+|---|---|---|
+| Qwen3-0.6B | Qwen3-8B | [🔗 Link](model/qwen3-0.6b-to-8b-step-150/) |
+
 ## 🛠️ Environment Setup
 
-Use Python 3.11 with CUDA-enabled PyTorch:
+Use Linux, an NVIDIA GPU with enough memory for both models (32 GB or more for
+this FP16 example), and a CUDA toolkit compatible with the fork's PyTorch build.
+Install the pinned `v1.1` source in Conda:
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
+git clone https://github.com/meihant/comb_jellies_pub.git
+cd comb_jellies_pub
+conda create -n comb-jellies python=3.12 git -y
+conda activate comb-jellies
+python -m pip install --upgrade pip
+
+mkdir -p dependencies
+GIT_LFS_SKIP_SMUDGE=1 git clone --branch v1.1 --single-branch \
+  https://github.com/sw1666666/vllm-dual-model.git dependencies/vllm-dual-model
+git -C dependencies/vllm-dual-model checkout 479d6ff7ac176f508c5b1fabf4e4b79765874b6d
+python -m pip install -e ./dependencies/vllm-dual-model
+python -m pip install 'huggingface-hub[cli]>=0.28,<1' aiohttp requests regex numpy tqdm
 ```
 
-The provided launchers use Slurm and an Apptainer image containing vLLM:
-
-```bash
-export IMG_VLLM=/path/to/vllm-openai.sif
-```
-
-Run the following commands from the repository root. See
-[Technical Details](docs/TECHNICAL_DETAILS.md) for GPU requirements and configuration.
+The installation builds CUDA extensions. Run commands below from the repository
+root. For the original HF environment, see [hf_eval](hf_eval/README.md).
 
 ## 🚀 Quick Start
+
+### 1. Set up the mixed-inference service
 
 Download the model pair and assemble the pretrained router:
 
 ```bash
-huggingface-cli download Qwen/Qwen3-0.6B
-huggingface-cli download Qwen/Qwen3-8B
+huggingface-cli download Qwen/Qwen3-0.6B --local-dir outputs/models/Qwen3-0.6B
+huggingface-cli download Qwen/Qwen3-8B --local-dir outputs/models/Qwen3-8B
 bash model/qwen3-0.6b-to-8b-step-150/assemble.sh
+mkdir -p outputs/vllm-dual
 ```
 
-Prepare GSM8K and run evaluation:
+Start one OpenAI-compatible service using [vllm-dual-model `v1.1`](https://github.com/sw1666666/vllm-dual-model/tree/v1.1).
+The small [adapter](vllm_span_router.py) reuses the HF router head and its learned
+span lengths with the upstream dual-model worker and scheduler. Both models run
+on GPU 0:
 
 ```bash
-BENCHMARKS=gsm8k bash two-engine-eval/setup_bench.sh
-mkdir -p logs
-TASKS=gsm8k sbatch two-engine-eval/evaluate_router.slurm
+export CUDA_VISIBLE_DEVICES=0
+export VLLM_USE_V1=1
+export VLLM_ENABLE_V1_MULTIPROCESSING=1
+export VLLM_ATTENTION_BACKEND=TRITON_ATTN
+export PYTHONPATH="$PWD:$PWD/dependencies/vllm-dual-model${PYTHONPATH:+:$PYTHONPATH}"
+
+python -m vllm.entrypoints.openai.api_server \
+  --model outputs/models/Qwen3-0.6B \
+  --served-model-name comb-jellies \
+  --host 127.0.0.1 --port 8000 \
+  --dtype half --seed 17 --generation-config vllm \
+  --max-model-len 2048 --max-num-batched-tokens 2048 --max-num-seqs 4 \
+  --block-size 16 --kv-cache-memory-bytes 2684354560 \
+  --no-enable-prefix-caching --no-enable-chunked-prefill --no-async-scheduling \
+  --worker-cls vllm_span_router.SpanWorker \
+  --scheduler-cls vllm_dual.scheduler.DualScheduler \
+  --additional-config '{"dual_model": {
+    "enabled": true,
+    "large_model": "outputs/models/Qwen3-8B",
+    "mode": "lazy",
+    "sync_forward_enabled": true,
+    "router_checkpoint": "model/qwen3-0.6b-to-8b-step-150/router_checkpoint_step_150.pt",
+    "router_large_threshold": 0.5,
+    "trace_path": "outputs/vllm-dual/trace.jsonl"
+  }}'
 ```
 
-The launcher starts the small and large vLLM model servers, generates routed
-responses, and scores them. Predictions and scores are saved under `bench_data/`.
+Keep the service running. In another terminal, activate `comb-jellies`, enter the
+same repository root, and wait for `curl --fail http://127.0.0.1:8000/health` to
+succeed before running the demo.
 
-## 📚 Usage
+### 2. Run mixed inference and evaluate GSM8K
 
-### 1. 💬 Run Mixed Inference
+This demo generates one answer, then calls the fork's existing
+[GSM8K evaluator](https://github.com/sw1666666/vllm-dual-model/blob/479d6ff7ac176f508c5b1fabf4e4b79765874b6d/tests/evals/gsm8k/gsm8k_eval.py)
+on the first 32 test questions, with **up to 512 generated tokens per question**,
+matching `hf_eval` (`--max_new_tokens` / `GEN_MAX_NEW_TOKENS`). The code below is also available as
+[examples/demo_gsm8k.py](examples/demo_gsm8k.py); run it with
+`python examples/demo_gsm8k.py`:
 
-With both vLLM servers running, use the prediction entry point:
+```python
+import json
+import sys
+from pathlib import Path
 
-```bash
-export SLM_MODEL=Qwen/Qwen3-0.6B
-export LLM_MODEL=Qwen/Qwen3-8B
-export SLM_BASE_URL=http://localhost:8002/v1/completions
-export LLM_BASE_URL=http://localhost:8001/v1/completions
+import requests
 
-python two-engine-eval/generate_predictions.py \
-  --router_ckpt model/qwen3-0.6b-to-8b-step-150/router_checkpoint_step_150.pt \
-  --task gsm8k
+# Reuse the evaluation code from the pinned v1.1 checkout.
+sys.path.insert(0, str(Path("dependencies/vllm-dual-model/tests/evals/gsm8k").resolve()))
+from gsm8k_eval import evaluate_gsm8k
+
+base_url = "http://127.0.0.1:8000"
+requests.get(f"{base_url}/health", timeout=10).raise_for_status()
+
+# A single mixed-model response also warms up the service before measurement.
+response = requests.post(
+    f"{base_url}/v1/completions",
+    json={
+        "model": "comb-jellies",
+        "prompt": "Question: A shop has 12 apples and sells 5. How many remain?\nAnswer:",
+        "temperature": 0.0,
+        "max_tokens": 512,
+        "seed": 42,
+    },
+    timeout=600,
+)
+response.raise_for_status()
+print(response.json()["choices"][0]["text"])
+
+metrics = evaluate_gsm8k(
+    num_questions=32,
+    num_shots=0,
+    max_tokens=512,
+    host="http://127.0.0.1",
+    port=8000,
+    temperature=0.0,
+    seed=42,
+)
+print(f"GSM8K accuracy: {metrics['accuracy']:.2%}")
+print(f"Invalid answers: {metrics['invalid_rate']:.2%}")
+print(f"Output throughput: {metrics['tokens_per_second']:.2f} tokens/s")
+print(f"Request throughput: {metrics['questions_per_second']:.2f} questions/s")
+print(f"Total evaluation time: {metrics['latency']:.2f} s")
+output = Path("outputs/vllm-dual/gsm8k.json")
+output.parent.mkdir(parents=True, exist_ok=True)
+output.write_text(json.dumps(metrics, indent=2) + "\n")
 ```
 
-Use `--help` for generation options.
+Quality is the upstream numeric-answer exact match. Speed is total completion
+tokens / evaluation wall time, including HTTP, queueing, prefill, and decoding;
+startup and dataset download are excluded. `latency` is total evaluation time.
+Check API errors and invalid answers before interpreting scores. Set
+`num_questions=1319` for the full test split; use identical settings and hardware
+for comparisons (this service allows four active sequences).
 
-### 2. 📊 Benchmark Performance
-
-The evaluation pipeline supports GSM8K, HumanEval, and IFEval:
-
-```bash
-BENCHMARKS=gsm8k,humaneval,ifeval bash two-engine-eval/setup_bench.sh
-TASKS=all sbatch two-engine-eval/evaluate_router.slurm
-```
-
-Set `FORCE_ACTION=slm` or `FORCE_ACTION=llm` to evaluate a single model.
-See [Experiments](experiments/README.md) for baselines, transfer evaluation,
-and routing visualizations.
-
-### 3. 🧪 Train Your Own Router
+## 🧪 Train Your Own Router
 
 Download the reward model and launch training:
 
@@ -99,12 +171,6 @@ See [Training](train/README.md) for the training workflow,
 [Corpus Preparation](train/corpus/README.md) for data processing, and
 [Checkpoint Selection](train/checkpoint_selection/README.md) for evaluating
 saved checkpoints.
-
-## 🔗 Pretrained Routers
-
-| Small Language Model | Large Language Model | Router |
-|---|---|---|
-| Qwen3-0.6B | Qwen3-8B | [Step 150](model/qwen3-0.6b-to-8b-step-150/) |
 
 ## 🙌 Acknowledgements
 

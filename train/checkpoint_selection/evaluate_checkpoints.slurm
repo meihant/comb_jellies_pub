@@ -122,7 +122,7 @@ export RM_BASE_URL="http://127.0.0.1:${RM_PORT}/score"
 # Generation settings, aligned with run_ours_full_eval_span_level.slurm
 # ============================================================
 
-export GEN_SCRIPT="${GEN_SCRIPT:-two-engine-eval/generate_predictions.py}"
+export GEN_SCRIPT="${GEN_SCRIPT:-hf_eval/generate_predictions.py}"
 export GEN_BATCH_SIZE="${GEN_BATCH_SIZE:-512}"
 export GEN_MAX_INPUT_LENGTH="${GEN_MAX_INPUT_LENGTH:--1}"
 
@@ -559,7 +559,7 @@ run_download_data () {
   local BENCHMARKS
   BENCHMARKS="$(benchmarks_for_setup)"
   echo "BENCHMARKS=$BENCHMARKS"
-  BENCHMARKS="$BENCHMARKS" bash two-engine-eval/setup_bench.sh bench_data
+  BENCHMARKS="$BENCHMARKS" bash hf_eval/setup_bench.sh bench_data
 }
 
 # ============================================================
@@ -651,7 +651,7 @@ run_evaluation_score () {
   RUN_HUMANEVAL="$(flag_for_task humaneval)"
   RUN_IFEVAL="$(flag_for_task ifeval)"
   export RUN_GSM8K RUN_HUMANEVAL RUN_IFEVAL
-  bash "$WORKDIR/two-engine-eval/run_scores.sh"
+  bash "$WORKDIR/hf_eval/run_scores.sh"
 }
 
 # ============================================================

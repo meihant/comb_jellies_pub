@@ -1,4 +1,4 @@
-# Qwen3-0.6B to Qwen3-8B router, step 150
+# Qwen3-0.6B to Qwen3-8B router
 
 This is the span-level router checkpoint used by the main experiment. It is
 split into four files because GitHub rejects files larger than 100 MiB.
