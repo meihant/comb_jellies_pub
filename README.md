@@ -179,18 +179,6 @@ benchmark evaluators. Third-party licenses accompany the corresponding code.
 
 ## Citation
 
-**Comb Jellies: Efficient LLM Inference via Adaptive Span-Level Collaborative Decoding**
-
-Accepted at the **AAAI Conference on Artificial Intelligence (AAAI 2027)**.
-
-Meihan Tong<sup>1,2,*</sup>, Shuai Wang<sup>3</sup>, Johan de Aguas<sup>2</sup>
-
-<sup>1</sup> Language Technology Group, Department of Informatics, University of Oslo.<br>
-<sup>2</sup> Integreat – Norwegian Centre for Knowledge-driven Machine Learning, Department of Mathematics, University of Oslo.<br>
-<sup>3</sup> Independent Researcher.
-
-If you use Comb-Jellies in your research, please cite our paper:
-
 ```bibtex
 @inproceedings{tong2027combjellies,
   title     = {{Comb Jellies}: Efficient {LLM} Inference via Adaptive Span-Level Collaborative Decoding},
