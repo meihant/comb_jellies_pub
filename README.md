@@ -23,7 +23,7 @@ response quality with large-model token usage.
 
 Use Linux, an NVIDIA GPU with enough memory for both models (32 GB or more for
 this FP16 example), and a CUDA toolkit compatible with the fork's PyTorch build.
-Install the pinned `v1.1` source in Conda:
+Install the pinned `v1.4` source in Conda:
 
 ```bash
 git clone https://github.com/meihant/comb_jellies_pub.git
@@ -33,10 +33,10 @@ conda activate comb-jellies
 python -m pip install --upgrade pip
 
 mkdir -p dependencies
-GIT_LFS_SKIP_SMUDGE=1 git clone --branch v1.1 --single-branch \
-  https://github.com/sw1666666/vllm-dual-model.git dependencies/vllm-dual-model
-git -C dependencies/vllm-dual-model checkout 479d6ff7ac176f508c5b1fabf4e4b79765874b6d
-python -m pip install -e ./dependencies/vllm-dual-model
+GIT_LFS_SKIP_SMUDGE=1 git clone --branch v1.4 --single-branch \
+  https://github.com/sw1666666/vllm-dual-model.git dependencies/vllm-duo
+git -C dependencies/vllm-duo checkout 5807d0b85c187b17706e5b739c202cd7c553192b
+python -m pip install -e ./dependencies/vllm-duo
 python -m pip install 'huggingface-hub[cli]>=0.28,<1' aiohttp requests regex numpy tqdm
 ```
 
@@ -56,7 +56,7 @@ bash model/qwen3-0.6b-to-8b/assemble.sh
 mkdir -p outputs/vllm-dual
 ```
 
-Start one OpenAI-compatible service using [vllm-dual-model `v1.1`](https://github.com/sw1666666/vllm-dual-model/tree/v1.1).
+Start one OpenAI-compatible service using [vllm-duo `v1.4`](https://github.com/sw1666666/vllm-dual-model/tree/v1.4).
 The small [adapter](vllm_span_router.py) reuses the HF router head and its learned
 span lengths with the upstream dual-model worker and scheduler. Both models run
 on GPU 0:
@@ -66,7 +66,7 @@ export CUDA_VISIBLE_DEVICES=0
 export VLLM_USE_V1=1
 export VLLM_ENABLE_V1_MULTIPROCESSING=1
 export VLLM_ATTENTION_BACKEND=TRITON_ATTN
-export PYTHONPATH="$PWD:$PWD/dependencies/vllm-dual-model${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPATH="$PWD:$PWD/dependencies/vllm-duo${PYTHONPATH:+:$PYTHONPATH}"
 
 python -m vllm.entrypoints.openai.api_server \
   --model outputs/models/Qwen3-0.6B \
@@ -96,7 +96,7 @@ succeed before running the demo.
 ### 2. Run mixed inference and evaluate GSM8K
 
 This demo generates one answer, then calls the fork's existing
-[GSM8K evaluator](https://github.com/sw1666666/vllm-dual-model/blob/479d6ff7ac176f508c5b1fabf4e4b79765874b6d/tests/evals/gsm8k/gsm8k_eval.py)
+[GSM8K evaluator](https://github.com/sw1666666/vllm-dual-model/blob/5807d0b85c187b17706e5b739c202cd7c553192b/tests/evals/gsm8k/gsm8k_eval.py)
 on the first 32 test questions, with **up to 512 generated tokens per question**,
 matching `hf_eval` (`--max_new_tokens` / `GEN_MAX_NEW_TOKENS`). The code below is also available as
 [demo_gsm8k.py](demo_gsm8k.py); run it with
@@ -109,8 +109,8 @@ from pathlib import Path
 
 import requests
 
-# Reuse the evaluation code from the pinned v1.1 checkout.
-sys.path.insert(0, str(Path("dependencies/vllm-dual-model/tests/evals/gsm8k").resolve()))
+# Reuse the evaluation code from the pinned v1.4 checkout.
+sys.path.insert(0, str(Path("dependencies/vllm-duo/tests/evals/gsm8k").resolve()))
 from gsm8k_eval import evaluate_gsm8k
 
 base_url = "http://127.0.0.1:8000"
@@ -176,3 +176,15 @@ saved checkpoints.
 
 Comb-Jellies builds on public model implementations, vLLM, and open-source
 benchmark evaluators. Third-party licenses accompany the corresponding code.
+
+## 📄 Paper
+
+**Comb Jellies: Efficient LLM Inference via Adaptive Span-Level Collaborative Decoding**
+
+Accepted at **AAAI 2026**.
+
+Meihan Tong<sup>1,2,*</sup>, Shuai Wang<sup>3</sup>, Johan de Aguas<sup>2</sup>
+
+<sup>1</sup> Language Technology Group, Department of Informatics, University of Oslo.<br>
+<sup>2</sup> Integreat – Norwegian Centre for Knowledge-driven Machine Learning, Department of Mathematics, University of Oslo.<br>
+<sup>3</sup> Independent Researcher.

@@ -6,8 +6,8 @@ from pathlib import Path
 
 import requests
 
-# Reuse the evaluation code from the pinned v1.1 checkout.
-sys.path.insert(0, str(Path("dependencies/vllm-dual-model/tests/evals/gsm8k").resolve()))
+# Reuse the evaluation code from the pinned v1.4 checkout.
+sys.path.insert(0, str(Path("dependencies/vllm-duo/tests/evals/gsm8k").resolve()))
 from gsm8k_eval import evaluate_gsm8k
 
 base_url = "http://127.0.0.1:8000"
