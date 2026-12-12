@@ -34,7 +34,7 @@ python -m pip install --upgrade pip
 
 mkdir -p dependencies
 GIT_LFS_SKIP_SMUDGE=1 git clone --branch v1.4 --single-branch \
-  https://github.com/sw1666666/vllm-dual-model.git dependencies/vllm-duo
+  https://github.com/meihant/vllm-duo.git dependencies/vllm-duo
 git -C dependencies/vllm-duo checkout 5807d0b85c187b17706e5b739c202cd7c553192b
 python -m pip install -e ./dependencies/vllm-duo
 python -m pip install 'huggingface-hub[cli]>=0.28,<1' aiohttp requests regex numpy tqdm
@@ -56,7 +56,7 @@ bash model/qwen3-0.6b-to-8b/assemble.sh
 mkdir -p outputs/vllm-dual
 ```
 
-Start one OpenAI-compatible service using [vllm-duo `v1.4`](https://github.com/sw1666666/vllm-dual-model/tree/v1.4).
+Start one OpenAI-compatible service using [vllm-duo `v1.4`](https://github.com/meihant/vllm-duo/tree/v1.4).
 The small [adapter](vllm_span_router.py) reuses the HF router head and its learned
 span lengths with the upstream dual-model worker and scheduler. Both models run
 on GPU 0:
@@ -96,7 +96,7 @@ succeed before running the demo.
 ### 2. Run mixed inference and evaluate GSM8K
 
 This demo generates one answer, then calls the fork's existing
-[GSM8K evaluator](https://github.com/sw1666666/vllm-dual-model/blob/5807d0b85c187b17706e5b739c202cd7c553192b/tests/evals/gsm8k/gsm8k_eval.py)
+[GSM8K evaluator](https://github.com/meihant/vllm-duo/blob/5807d0b85c187b17706e5b739c202cd7c553192b/tests/evals/gsm8k/gsm8k_eval.py)
 on the first 32 test questions, with **up to 512 generated tokens per question**,
 matching `hf_eval` (`--max_new_tokens` / `GEN_MAX_NEW_TOKENS`). The code below is also available as
 [demo_gsm8k.py](demo_gsm8k.py); run it with
@@ -177,14 +177,26 @@ saved checkpoints.
 Comb-Jellies builds on public model implementations, vLLM, and open-source
 benchmark evaluators. Third-party licenses accompany the corresponding code.
 
-## 📄 Paper
+## Citation
 
 **Comb Jellies: Efficient LLM Inference via Adaptive Span-Level Collaborative Decoding**
 
-Accepted at **AAAI 2026**.
+Accepted at the **AAAI Conference on Artificial Intelligence (AAAI 2027)**.
 
 Meihan Tong<sup>1,2,*</sup>, Shuai Wang<sup>3</sup>, Johan de Aguas<sup>2</sup>
 
 <sup>1</sup> Language Technology Group, Department of Informatics, University of Oslo.<br>
 <sup>2</sup> Integreat – Norwegian Centre for Knowledge-driven Machine Learning, Department of Mathematics, University of Oslo.<br>
 <sup>3</sup> Independent Researcher.
+
+If you use Comb-Jellies in your research, please cite our paper:
+
+```bibtex
+@inproceedings{tong2027combjellies,
+  title     = {{Comb Jellies}: Efficient {LLM} Inference via Adaptive Span-Level Collaborative Decoding},
+  author    = {Tong, Meihan and Wang, Shuai and de Aguas, Johan},
+  booktitle = {Proceedings of the AAAI Conference on Artificial Intelligence},
+  year      = {2027},
+  note      = {Accepted for publication}
+}
+```
