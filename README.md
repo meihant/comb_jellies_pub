@@ -21,31 +21,17 @@ response quality with large-model token usage.
 
 ## 🛠️ Environment Setup
 
-Use Linux, an NVIDIA GPU, and a driver compatible with CUDA 12.9. The following
-uses the wheel-based environment from vllm-duo's working setup. Both models and
-KV caches must fit in GPU memory (32 GB or more for the inference example).
+Requires Linux, an NVIDIA GPU, and a CUDA 12.9-compatible driver.
 
 ```bash
 git clone https://github.com/meihant/comb_jellies_pub.git
 cd comb_jellies_pub
 conda create -n comb-jellies python=3.12 git -y
 conda activate comb-jellies
-python -m pip install --upgrade pip
-python -m pip install torch==2.9.0 torchvision==0.24.0 torchaudio==2.9.0 \
-  --index-url https://download.pytorch.org/whl/cu129
-mkdir -p dependencies
-GIT_LFS_SKIP_SMUDGE=1 git clone https://github.com/meihant/vllm-duo.git dependencies/vllm-duo
-git -C dependencies/vllm-duo checkout 5807d0b85c187b17706e5b739c202cd7c553192b
-python -m pip install vllm==0.11.2 -r dependencies/vllm-duo/requirements/build.txt -r requirements.txt
-python -m pip download --no-deps vllm==0.11.2 --dest dependencies/wheels
-VLLM_USE_PRECOMPILED=1 \
-VLLM_PRECOMPILED_WHEEL_LOCATION="$(find "$PWD/dependencies/wheels" -name 'vllm-0.11.2-*.whl' -print -quit)" \
-  python -m pip install --no-build-isolation --no-deps -e dependencies/vllm-duo
+bash scripts/install_dependencies.sh
 ```
 
-The fork revision is pinned for the span worker adapter. Use the same Conda
-environment for training; no container is required by the training launcher.
-Run commands below from the repository root.
+Use this environment for training and inference. Run commands from the repository root.
 
 ## 🚀 Quick Start
 
@@ -77,7 +63,7 @@ python -m vllm.entrypoints.openai.api_server \
   --served-model-name comb-jellies \
   --host 127.0.0.1 --port 8000 \
   --dtype half --seed 17 --generation-config vllm \
-  --max-model-len 2048 --max-num-batched-tokens 2048 --max-num-seqs 4 \
+  --max-model-len 2048 --max-num-batched-tokens 8196 --max-num-seqs 128 \
   --block-size 16 --kv-cache-memory-bytes 2684354560 \
   --no-enable-prefix-caching --no-enable-chunked-prefill --no-async-scheduling \
   --worker-cls vllm_span_router.SpanWorker \
@@ -100,7 +86,7 @@ succeed before running the demo.
 ### 2. Run mixed inference and evaluate GSM8K
 
 The demo uses Comb-Jellies generation settings: **512 output tokens, no thinking**
-(`enable_thinking=False`), greedy decoding, and seed 42. It warms up the service,
+(`max_tokens=512`, `enable_thinking=False`), greedy decoding, and seed 42. It warms up the service,
 then evaluates the first 32 GSM8K test questions using the copied
 [Canary scoring code](inference/gsm8k_scoring.py):
 
