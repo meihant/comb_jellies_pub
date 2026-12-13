@@ -8,13 +8,7 @@ pretrained router checkpoint. Run commands from the repository root.
 
 ## Environment Setup
 
-Use Python 3.11 with CUDA-enabled PyTorch:
-
-```bash
-conda create -n comb-jellies-hf python=3.11 -y
-conda activate comb-jellies-hf
-pip install -r requirements.txt
-```
+Use the Conda environment in the [main README](../README.md).
 
 The provided launchers use Slurm and an Apptainer image containing vLLM:
 

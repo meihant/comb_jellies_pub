@@ -599,6 +599,7 @@ def generate_batch_with_router(
         The value produced by this function, or ``None`` for side-effect-only operations.
     """
     batch_size = len(queries)
+    finish_reasons = ["unknown"] * batch_size
     head_device = router.head_device
     T = int(max_new_tokens)
     hidden_size = int(getattr(policy, "hidden_size", policy.usage_pos_emb.weight.shape[1]))
@@ -766,6 +767,7 @@ def generate_batch_with_router(
                         or int(gen_counts[i].item()) >= T
                     ):
                         next_alive[i] = False
+                        finish_reasons[i] = "stop" if raw_piece == "" or eos_hit else "length"
 
             usage_emb = usage_emb + usage_add
             alive = torch.tensor(next_alive, device=head_device, dtype=torch.bool)
@@ -798,6 +800,7 @@ def generate_batch_with_router(
         outputs.append(partial_answers[i].strip())
         stats_list.append(
             {
+                "finish_reason": finish_reasons[i],
                 "slm_tokens": slm_counts[i],
                 "llm_tokens": llm_counts[i],
                 "total_tokens": total,
@@ -924,6 +927,7 @@ def run_router_gen(
                 response = clean_humaneval_completion(response)
             item[resp_key] = response
             item["_router_stats"] = stats
+            item["finish_reason"] = stats.get("finish_reason", "unknown")
             all_stats.append(stats)
 
     save_json_or_jsonl(output_path, data, is_json=is_json)

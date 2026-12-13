@@ -1,12 +1,10 @@
+# Additional direct dependencies; install the pinned CUDA/vLLM stack in README first.
 accelerate>=1.0
 datasets>=3.0
 fastapi>=0.115
-huggingface-hub>=0.28
+huggingface-hub[cli]>=0.28,<1
 numpy>=1.26
 requests>=2.32
-torch>=2.5
 tqdm>=4.66
-transformers>=4.51
+transformers>=4.56,<5
 uvicorn>=0.34
-vllm>=0.8
-

@@ -41,11 +41,9 @@ unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY
 export NO_PROXY="localhost,127.0.0.1,${SERVICE_NODE},${ROUTER_NODE}"
 export no_proxy="localhost,127.0.0.1,${SERVICE_NODE},${ROUTER_NODE}"
 
-# ---------- container ----------
-export IMG_VLLM="${IMG_VLLM:-vllm-openai.sif}"
+# The active Conda environment must be available on both nodes.
 export WORKDIR="${WORKDIR:-${SLURM_SUBMIT_DIR:-$PWD}}"
-# Optional additional Apptainer arguments, for example local bind mounts.
-export APPTAINER_EXTRA_ARGS="${APPTAINER_EXTRA_ARGS:-}"
+export PYTHON_BIN="${PYTHON_BIN:-$(command -v python)}"
 
 cd "$WORKDIR"
 
@@ -88,12 +86,12 @@ echo "Starting LLM server on ${SERVICE_NODE}:${LLM_PORT}"
 srun --exact --exclusive --cpu-bind=none \
   --nodes=1 --ntasks=1 --nodelist="$SERVICE_NODE" \
   --gpus=2 --cpus-per-task=8 --mem=80G \
-  apptainer exec --nv $APPTAINER_EXTRA_ARGS "$IMG_VLLM" bash -lc '
+  bash -c '
     cd "$WORKDIR"
     echo "[LLM] host=$(hostname)"
     echo "[LLM] CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES"
 
-    python3 -m vllm.entrypoints.openai.api_server \
+    "$PYTHON_BIN" -m vllm.entrypoints.openai.api_server \
       --model "$LLM_MODEL" \
       --tensor-parallel-size 2 \
       --disable-custom-all-reduce \
@@ -114,12 +112,12 @@ echo "Starting SLM server on ${SERVICE_NODE}:${SLM_PORT}"
 srun --exact --exclusive --cpu-bind=none \
   --nodes=1 --ntasks=1 --nodelist="$SERVICE_NODE" \
   --gpus=1 --cpus-per-task=8 --mem=80G \
-  apptainer exec --nv $APPTAINER_EXTRA_ARGS "$IMG_VLLM" bash -lc '
+  bash -c '
     cd "$WORKDIR"
     echo "[SLM] host=$(hostname)"
     echo "[SLM] CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES"
 
-    python3 -m vllm.entrypoints.openai.api_server \
+    "$PYTHON_BIN" -m vllm.entrypoints.openai.api_server \
       --model "$SLM_MODEL" \
       --tensor-parallel-size 1 \
       --dtype bfloat16 \
@@ -139,12 +137,12 @@ echo "Starting RM server on ${SERVICE_NODE}:${RM_PORT}"
 srun --exact --exclusive --cpu-bind=none \
   --nodes=1 --ntasks=1 --nodelist="$SERVICE_NODE" \
   --gpus=1 --cpus-per-task=8 --mem=80G \
-  apptainer exec --nv $APPTAINER_EXTRA_ARGS "$IMG_VLLM" bash -lc '
+  bash -c '
     cd "$WORKDIR"
     echo "[RM] host=$(hostname)"
     echo "[RM] CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES"
 
-    python3 skywork_reward_hf_server.py \
+    "$PYTHON_BIN" train/skywork_reward_server.py \
       --model "$RM_MODEL" \
       --port "$RM_PORT" \
       --host 0.0.0.0
@@ -160,7 +158,7 @@ wait_for_http_200() {
   local log_file="$3"
 
   for i in $(seq 1 90); do
-    if curl -sS -m 5 --noproxy "*" "$url" > /dev/null 2>&1; then
+    if curl --fail -sS -m 5 --noproxy "*" "$url" > /dev/null 2>&1; then
       echo "$name is UP: $url"
       return 0
     fi
@@ -225,39 +223,16 @@ export MAX_NEW_TOKENS="${MAX_NEW_TOKENS:-512}"
 export MAX_PIECE_TOKENS="${MAX_PIECE_TOKENS:-5}"
 export TRAIN_QUESTIONS_PATH="${TRAIN_QUESTIONS_PATH:-train/corpus/train_queries.txt}"
 
-# Use a separate checkpoint path so the new length-head model does not overwrite old 1-token router checkpoints.
-export SAVE_PT="${SAVE_PT:-model/qwen3-0.6b-to-8b/router_checkpoint.pt}"
-export LAMBDA_LLM_COST="${LAMBDA_LLM_COST:-0.01}"
-export COST_AGGREGATION_MODE="${COST_AGGREGATION_MODE:-global}"
-export TARGET_COST_QUALITY_GRAD_RATIO="${TARGET_COST_QUALITY_GRAD_RATIO:-0.5}"
-export MODEL_ENTROPY_COEF="${MODEL_ENTROPY_COEF:-0.02}"
-export LENGTH_ENTROPY_COEF="${LENGTH_ENTROPY_COEF:-0.002}"
-export GRPO_CLIP_EPS="${GRPO_CLIP_EPS:-0.2}"
-export GRPO_EPOCHS="${GRPO_EPOCHS:-2}"
-export LR="${LR:-3e-5}"
-export SEED="${SEED:-42}"
-export PYTHONHASHSEED="$SEED"
-
-# Optional warm start. The shared router head and usage embedding are loaded;
-# the span-length head is initialized when it is absent from the checkpoint.
-# export START_FROM_CHECKPOINT=1
-# export LOAD_PT="model/router_checkpoint.pt"
-
-echo "TRAIN_SCRIPT=$TRAIN_SCRIPT"
-echo "MAX_NEW_TOKENS=$MAX_NEW_TOKENS"
-echo "MAX_PIECE_TOKENS=$MAX_PIECE_TOKENS"
-echo "TRAIN_QUESTIONS_PATH=$TRAIN_QUESTIONS_PATH"
-echo "SAVE_PT=$SAVE_PT"
-echo "LAMBDA_LLM_COST=$LAMBDA_LLM_COST"
-echo "COST_AGGREGATION_MODE=$COST_AGGREGATION_MODE"
-echo "TARGET_COST_QUALITY_GRAD_RATIO=$TARGET_COST_QUALITY_GRAD_RATIO"
-echo "MODEL_ENTROPY_COEF=$MODEL_ENTROPY_COEF"
-echo "LENGTH_ENTROPY_COEF=$LENGTH_ENTROPY_COEF"
-echo "GRPO_CLIP_EPS=$GRPO_CLIP_EPS"
-echo "GRPO_EPOCHS=$GRPO_EPOCHS"
-echo "LR=$LR"
-echo "SEED=$SEED"
-echo "LOAD_PT=${LOAD_PT:-}"
+export SAVE_PT="${SAVE_PT:-$WORKDIR/outputs/router/router_checkpoint.pt}"
+export TOTAL_STEPS="${TOTAL_STEPS:-150}"
+export PIPELINE_MICRO_N="${PIPELINE_MICRO_N:-64}"
+export UPDATE_MICROS="${UPDATE_MICROS:-8}"
+export GROUP_SIZE="${GROUP_SIZE:-4}"
+export W_LLM_USAGE="${W_LLM_USAGE:-0.8}"
+export W_SWITCH="${W_SWITCH:-0.0}"
+export LR="${LR:-1e-4}"
+export ENTROPY_COEF="${ENTROPY_COEF:-0.01}"
+export SAVE_EVERY="${SAVE_EVERY:-10}"
 
 echo "Starting GRPO span-length client on ${ROUTER_NODE}"
 
@@ -265,7 +240,7 @@ echo "Starting GRPO span-length client on ${ROUTER_NODE}"
 srun --exact --exclusive --cpu-bind=none \
   --nodes=1 --ntasks=1 --nodelist="$ROUTER_NODE" \
   --gpus=4 --cpus-per-task=24 --mem=240G \
-  apptainer exec --nv $APPTAINER_EXTRA_ARGS "$IMG_VLLM" bash -lc '
+  bash -c '
     cd "$WORKDIR"
 
     export GATE_DEVICE="cuda:0"
@@ -281,18 +256,10 @@ srun --exact --exclusive --cpu-bind=none \
     echo "[CLIENT] TRAIN_SCRIPT=$TRAIN_SCRIPT"
     echo "[CLIENT] MAX_NEW_TOKENS=$MAX_NEW_TOKENS"
     echo "[CLIENT] MAX_PIECE_TOKENS=$MAX_PIECE_TOKENS"
-    echo "[CLIENT] LAMBDA_LLM_COST=$LAMBDA_LLM_COST"
-    echo "[CLIENT] COST_AGGREGATION_MODE=$COST_AGGREGATION_MODE"
-    echo "[CLIENT] TARGET_COST_QUALITY_GRAD_RATIO=$TARGET_COST_QUALITY_GRAD_RATIO"
-    echo "[CLIENT] MODEL_ENTROPY_COEF=$MODEL_ENTROPY_COEF"
-    echo "[CLIENT] LENGTH_ENTROPY_COEF=$LENGTH_ENTROPY_COEF"
-    echo "[CLIENT] GRPO_CLIP_EPS=$GRPO_CLIP_EPS"
-    echo "[CLIENT] GRPO_EPOCHS=$GRPO_EPOCHS"
     echo "[CLIENT] LR=$LR"
-    echo "[CLIENT] SEED=$SEED"
     echo "[CLIENT] LOAD_PT=${LOAD_PT:-}"
 
-    python3 -u "$TRAIN_SCRIPT"
+    "$PYTHON_BIN" -u "$TRAIN_SCRIPT"
   ' > "logs/comb_jelly_span_len_${SLURM_JOB_ID}.log" 2>&1 &
 
 CLIENT_PID=$!

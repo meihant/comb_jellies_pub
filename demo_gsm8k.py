@@ -1,47 +1,69 @@
-"""Run mixed inference and upstream GSM8K evaluation from the repository root."""
-
+"""Mixed inference with Comb-Jellies generation settings and Canary scoring."""
+import argparse
+from collections import Counter
 import json
-import sys
 from pathlib import Path
+import time
 
 import requests
+from datasets import load_dataset
 
-# Reuse the evaluation code from the pinned v1.4 checkout.
-sys.path.insert(0, str(Path("dependencies/vllm-duo/tests/evals/gsm8k").resolve()))
-from gsm8k_eval import evaluate_gsm8k
+from inference.gsm8k_scoring import POLICY
+from inference.scoring import score_response
 
-base_url = "http://127.0.0.1:8000"
-requests.get(f"{base_url}/health", timeout=10).raise_for_status()
 
-# A single mixed-model response also warms up the service before measurement.
-response = requests.post(
-    f"{base_url}/v1/completions",
-    json={
-        "model": "comb-jellies",
-        "prompt": "Question: A shop has 12 apples and sells 5. How many remain?\nAnswer:",
-        "temperature": 0.0,
-        "max_tokens": 512,
-        "seed": 42,
-    },
-    timeout=600,
-)
-response.raise_for_status()
-print(response.json()["choices"][0]["text"])
+def evaluate_gsm8k(num_questions=32, base_url='http://127.0.0.1:8000',
+                   model='comb-jellies', output=Path('outputs/vllm-dual/gsm8k.json')):
+    if num_questions < 1:
+        raise ValueError('num_questions must be positive')
+    dataset = load_dataset('openai/gsm8k', 'main', split='test')
+    if num_questions > len(dataset):
+        raise ValueError(f'At most {len(dataset)} test questions are available')
+    session = requests.Session()
+    session.get(f'{base_url}/health', timeout=10).raise_for_status()
 
-metrics = evaluate_gsm8k(
-    num_questions=32,
-    num_shots=0,
-    max_tokens=512,
-    host="http://127.0.0.1",
-    port=8000,
-    temperature=0.0,
-    seed=42,
-)
-print(f"GSM8K accuracy: {metrics['accuracy']:.2%}")
-print(f"Invalid answers: {metrics['invalid_rate']:.2%}")
-print(f"Output throughput: {metrics['tokens_per_second']:.2f} tokens/s")
-print(f"Request throughput: {metrics['questions_per_second']:.2f} questions/s")
-print(f"Total evaluation time: {metrics['latency']:.2f} s")
-output = Path("outputs/vllm-dual/gsm8k.json")
-output.parent.mkdir(parents=True, exist_ok=True)
-output.write_text(json.dumps(metrics, indent=2) + "\n")
+    def generate(question):
+        response = session.post(f'{base_url}/v1/chat/completions', json={
+            'model': model, 'messages': [{'role': 'user', 'content': question}],
+            'temperature': 0.0, 'top_p': 1.0, 'max_tokens': 512, 'seed': 42,
+            'chat_template_kwargs': {'enable_thinking': False},
+        }, timeout=600)
+        response.raise_for_status()
+        data = response.json()
+        choice = data['choices'][0]
+        return choice['message']['content'], choice['finish_reason'], data['usage']['completion_tokens']
+
+    text, _, _ = generate('A shop has 12 apples and sells 5. How many remain?')
+    print(text)
+    records = []
+    tokens = 0
+    started = time.perf_counter()
+    for index, row in enumerate(dataset.select(range(num_questions))):
+        text, finish, count = generate(row['question'])
+        result = score_response(text, row['answer'], finish)
+        records.append(dict(index=index, question=row['question'], reference=row['answer'],
+                            response=text, finish_reason=finish, completion_tokens=count, grade=result))
+        tokens += count
+    elapsed = time.perf_counter() - started
+    counts = Counter(r['grade']['status'] for r in records)
+    metrics = dict(policy=POLICY, num_questions=num_questions,
+                   generation=dict(max_new_tokens=512, enable_thinking=False, temperature=0.0, seed=42),
+                   correct=counts['correct'], incorrect=counts['incorrect'], unknown=counts['unknown'],
+                   accuracy=counts['correct']/num_questions, invalid_rate=counts['unknown']/num_questions,
+                   completion_tokens=tokens, latency=elapsed, tokens_per_second=tokens/elapsed,
+                   questions_per_second=num_questions/elapsed)
+    output = Path(output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps(metrics, indent=2) + '\n')
+    output.with_suffix('.predictions.jsonl').write_text(''.join(json.dumps(r) + '\n' for r in records))
+    return metrics
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--num-questions', type=int, default=32)
+    parser.add_argument('--base-url', default='http://127.0.0.1:8000')
+    parser.add_argument('--model', default='comb-jellies')
+    parser.add_argument('--output', type=Path, default=Path('outputs/vllm-dual/gsm8k.json'))
+    args = parser.parse_args()
+    print(json.dumps(evaluate_gsm8k(**vars(args)), indent=2))

@@ -1,4 +1,4 @@
-"""Run the existing HF span policy with vllm-duo's v1.4 worker."""
+"""Run the existing HF span policy with the pinned vllm-duo worker."""
 
 from dataclasses import replace
 

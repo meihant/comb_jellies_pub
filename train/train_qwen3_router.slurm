@@ -15,21 +15,20 @@ OUTPUT_DIR="${OUTPUT_DIR:-$WORKDIR/outputs/router}"
 
 export TRAIN_SCRIPT=train/train_router.py
 export MAX_NEW_TOKENS=512
+export ENABLE_THINKING=0
 export MAX_PIECE_TOKENS=5
 export TRAIN_QUESTIONS_PATH=train/corpus/train_queries.txt
 export SAVE_PT="$OUTPUT_DIR/router_checkpoint.pt"
 
-export LAMBDA_LLM_COST=0.002
-export COST_AGGREGATION_MODE=per_rollout
-export TARGET_COST_QUALITY_GRAD_RATIO=0.5
-export MODEL_ENTROPY_COEF=0.02
-export LENGTH_ENTROPY_COEF=0.002
-export GRPO_CLIP_EPS=0.2
-export GRPO_EPOCHS=2
-export LR=3e-5
-export SEED=42
-
-export PYTORCH_ALLOC_CONF=expandable_segments:True
+export TOTAL_STEPS="${TOTAL_STEPS:-150}"
+export W_LLM_USAGE=0.8
+export W_SWITCH=0.0
+export LR=1e-4
+export ENTROPY_COEF=0.01
+export PIPELINE_MICRO_N=64
+export UPDATE_MICROS=8
+export GROUP_SIZE=4
+export SAVE_EVERY=10
 
 cd "$WORKDIR"
 bash train/launch_training.slurm

@@ -21,9 +21,9 @@ response quality with large-model token usage.
 
 ## 🛠️ Environment Setup
 
-Use Linux, an NVIDIA GPU with enough memory for both models (32 GB or more for
-this FP16 example), and a CUDA toolkit compatible with the fork's PyTorch build.
-Install the pinned `v1.4` source in Conda:
+Use Linux, an NVIDIA GPU, and a driver compatible with CUDA 12.9. The following
+uses the wheel-based environment from vllm-duo's working setup. Both models and
+KV caches must fit in GPU memory (32 GB or more for the inference example).
 
 ```bash
 git clone https://github.com/meihant/comb_jellies_pub.git
@@ -31,17 +31,21 @@ cd comb_jellies_pub
 conda create -n comb-jellies python=3.12 git -y
 conda activate comb-jellies
 python -m pip install --upgrade pip
-
+python -m pip install torch==2.9.0 torchvision==0.24.0 torchaudio==2.9.0 \
+  --index-url https://download.pytorch.org/whl/cu129
 mkdir -p dependencies
-GIT_LFS_SKIP_SMUDGE=1 git clone --branch v1.4 --single-branch \
-  https://github.com/meihant/vllm-duo.git dependencies/vllm-duo
+GIT_LFS_SKIP_SMUDGE=1 git clone https://github.com/meihant/vllm-duo.git dependencies/vllm-duo
 git -C dependencies/vllm-duo checkout 5807d0b85c187b17706e5b739c202cd7c553192b
-python -m pip install -e ./dependencies/vllm-duo
-python -m pip install 'huggingface-hub[cli]>=0.28,<1' aiohttp requests regex numpy tqdm
+python -m pip install vllm==0.11.2 -r dependencies/vllm-duo/requirements/build.txt -r requirements.txt
+python -m pip download --no-deps vllm==0.11.2 --dest dependencies/wheels
+VLLM_USE_PRECOMPILED=1 \
+VLLM_PRECOMPILED_WHEEL_LOCATION="$(find "$PWD/dependencies/wheels" -name 'vllm-0.11.2-*.whl' -print -quit)" \
+  python -m pip install --no-build-isolation --no-deps -e dependencies/vllm-duo
 ```
 
-The installation builds CUDA extensions. Run commands below from the repository
-root. For the original HF environment, see [hf_eval](hf_eval/README.md).
+The fork revision is pinned for the span worker adapter. Use the same Conda
+environment for training; no container is required by the training launcher.
+Run commands below from the repository root.
 
 ## 🚀 Quick Start
 
@@ -56,7 +60,7 @@ bash model/qwen3-0.6b-to-8b/assemble.sh
 mkdir -p outputs/vllm-dual
 ```
 
-Start one OpenAI-compatible service using [vllm-duo `v1.4`](https://github.com/meihant/vllm-duo/tree/v1.4).
+Start one OpenAI-compatible service using [vllm-duo](https://github.com/meihant/vllm-duo).
 The small [adapter](vllm_span_router.py) reuses the HF router head and its learned
 span lengths with the upstream dual-model worker and scheduler. Both models run
 on GPU 0:
@@ -95,67 +99,29 @@ succeed before running the demo.
 
 ### 2. Run mixed inference and evaluate GSM8K
 
-This demo generates one answer, then calls the fork's existing
-[GSM8K evaluator](https://github.com/meihant/vllm-duo/blob/5807d0b85c187b17706e5b739c202cd7c553192b/tests/evals/gsm8k/gsm8k_eval.py)
-on the first 32 test questions, with **up to 512 generated tokens per question**,
-matching `hf_eval` (`--max_new_tokens` / `GEN_MAX_NEW_TOKENS`). The code below is also available as
-[demo_gsm8k.py](demo_gsm8k.py); run it with
-`python demo_gsm8k.py`:
+The demo uses Comb-Jellies generation settings: **512 output tokens, no thinking**
+(`enable_thinking=False`), greedy decoding, and seed 42. It warms up the service,
+then evaluates the first 32 GSM8K test questions using the copied
+[Canary scoring code](inference/gsm8k_scoring.py):
 
-```python
-import json
-import sys
-from pathlib import Path
-
-import requests
-
-# Reuse the evaluation code from the pinned v1.4 checkout.
-sys.path.insert(0, str(Path("dependencies/vllm-duo/tests/evals/gsm8k").resolve()))
-from gsm8k_eval import evaluate_gsm8k
-
-base_url = "http://127.0.0.1:8000"
-requests.get(f"{base_url}/health", timeout=10).raise_for_status()
-
-# A single mixed-model response also warms up the service before measurement.
-response = requests.post(
-    f"{base_url}/v1/completions",
-    json={
-        "model": "comb-jellies",
-        "prompt": "Question: A shop has 12 apples and sells 5. How many remain?\nAnswer:",
-        "temperature": 0.0,
-        "max_tokens": 512,
-        "seed": 42,
-    },
-    timeout=600,
-)
-response.raise_for_status()
-print(response.json()["choices"][0]["text"])
-
-metrics = evaluate_gsm8k(
-    num_questions=32,
-    num_shots=0,
-    max_tokens=512,
-    host="http://127.0.0.1",
-    port=8000,
-    temperature=0.0,
-    seed=42,
-)
-print(f"GSM8K accuracy: {metrics['accuracy']:.2%}")
-print(f"Invalid answers: {metrics['invalid_rate']:.2%}")
-print(f"Output throughput: {metrics['tokens_per_second']:.2f} tokens/s")
-print(f"Request throughput: {metrics['questions_per_second']:.2f} questions/s")
-print(f"Total evaluation time: {metrics['latency']:.2f} s")
-output = Path("outputs/vllm-dual/gsm8k.json")
-output.parent.mkdir(parents=True, exist_ok=True)
-output.write_text(json.dumps(metrics, indent=2) + "\n")
+```bash
+python demo_gsm8k.py --num-questions 32
+# Full test split:
+python demo_gsm8k.py --num-questions 1319
 ```
 
-Quality is the upstream numeric-answer exact match. Speed is total completion
-tokens / evaluation wall time, including HTTP, queueing, prefill, and decoding;
-startup and dataset download are excluded. `latency` is total evaluation time.
-Check API errors and invalid answers before interpreting scores. Set
-`num_questions=1319` for the full test split; use identical settings and hardware
-for comparisons (this service allows four active sequences).
+The runnable inference and evaluation code is in [demo_gsm8k.py](demo_gsm8k.py).
+Results include accuracy, unknown-answer rate, output tokens/s, questions/s,
+and evaluation wall time. Full responses, finish reasons, and per-question
+grades are saved under `outputs/vllm-dual/`.
+
+Canary compares exact numeric values from final-answer markers or the last
+numeric line. For length-truncated output it grades the last number. The
+no-think adapter supplies an empty thinking boundary to the scorer only;
+it preserves the actual generated text. Unknown answers count as wrong.
+See [scoring details](inference/README.md). Requests are sequential; throughput
+includes HTTP, prefill, and decoding, excluding model loading, warm-up, and data
+download. Compare scores and speed only under matching settings.
 
 ## 🧪 Train Your Own Router
 
@@ -164,6 +130,9 @@ Download the reward model and launch training:
 ```bash
 huggingface-cli download Skywork/Skywork-Reward-V2-Qwen3-8B
 export RM_MODEL=Skywork/Skywork-Reward-V2-Qwen3-8B
+export SLM_MODEL="$PWD/outputs/models/Qwen3-0.6B"
+export LLM_MODEL="$PWD/outputs/models/Qwen3-8B"
+mkdir -p logs
 sbatch train/train_qwen3_router.slurm
 ```
 
